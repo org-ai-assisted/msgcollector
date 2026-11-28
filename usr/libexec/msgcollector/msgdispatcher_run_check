@@ -53,6 +53,12 @@ msgdispatcher_run_check() {
 }
 
 msgdispatcher_init() {
+   ## Source-default the running-state flags so msgdispatcher_wait's pre-check
+   ## and output_func_x read them safely under nounset; msgdispatcher_run_check
+   ## flips them to 'true' when the dispatcher process is live.
+   msgdispatcher_running_x="false"
+   msgdispatcher_running_cli="false"
+
    ## Individual arguments passed to a command in Linux have a maximum size of
    ## 128 KiB, even if ARG_MAX is significantly larger. See
    ## https://mina86.com/2021/the-real-arg-max-part-1/
