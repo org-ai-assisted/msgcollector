@@ -32,8 +32,8 @@ NoNewPrivileges=yes
 ## blast radius. ProtectSystem=full (NOT strict): strict also makes $HOME
 ## read-only, which breaks the GTK/Qt/fontconfig cache writes the GUI children
 ## (yad, the Qt dispatcher) perform. full keeps /usr /boot /etc read-only
-## (integrity) while leaving /home and /run (spool) writable, so no ReadWritePaths
-## gymnastics are needed.
+## (integrity) while leaving /home and /run (incl. the /run/msgcollector spool)
+## writable, so no ReadWritePaths gymnastics are needed.
 ProtectSystem=full
 ProtectKernelTunables=true
 ProtectKernelModules=true
@@ -49,7 +49,7 @@ RestrictNamespaces=true
 ## (Qt xcb, GTK/yad, libnotify/kdialog). Kept commented so the reason sits next
 ## to the directive.
 #ProtectSystem=strict                         ## read-only $HOME breaks GTK/Qt/fontconfig cache writes; full (above) is used instead
-#ProtectHome=tmpfs                             ## also wipes /run/user (spool + D-Bus + Wayland sockets) and hides XAUTHORITY -> GUI dead without a brittle BindPaths list
+#ProtectHome=tmpfs                             ## also wipes /run/user (D-Bus + Wayland sockets) and hides XAUTHORITY -> GUI dead without a brittle BindPaths list
 #PrivateTmp=true                               ## hides /tmp/.X11-unix -> breaks Qt xcb + yad on X11 / Qubes
 #PrivateDevices=true                           ## hides /dev/dri -> may break GPU-accelerated Qt/yad rendering
 #ProtectProc=invisible                         ## plus ProcSubset=pid; low GUI risk but unverified for the daemon's ps/pstree here, left off pending a GUI test

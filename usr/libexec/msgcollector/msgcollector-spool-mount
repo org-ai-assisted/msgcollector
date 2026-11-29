@@ -6,38 +6,26 @@
 ## style-ok: R-003 - 3-space to match the sibling msgcollector scripts.
 
 ## Mount a private nosymfollow tmpfs over the per-user msgcollector spool
-## (/run/user/<uid>/msgcollector). Run as root from the user-runtime-dir@.service
-## ExecStartPost drop-in with the uid as $1.
+## (/run/msgcollector/<uid>). Run as root from the user-runtime-dir@.service
+## ExecStartPost drop-in with the uid as $1; '--umount <uid>' (ExecStopPost)
+## tears it down at logout.
 ## - nosymfollow: the kernel refuses to follow any symlink on the mount, closing
 ##   the spool's symlink confused-deputy read and write-redirect for all
 ##   processes (a FIFO is not a symlink, so the legit spool FIFOs still work).
-## - nosuid,nodev,noexec: match logind/remount-secure hardening of /run/user.
+## - nosuid,nodev,noexec: standard /run hardening.
 ## - mode=0700 + uid/gid: only the owning user can touch the spool.
 ## Failure is loud; the drop-in's '-' prefix keeps login safe on a kernel/
 ## util-linux without nosymfollow (no has-X||fallback probing in here).
 ##
-## SECURITY -- this runs as ROOT and the spool's parent /run/user/<uid> is owned
-## and writable by the unprivileged user, so a same-uid process can rmdir the
-## spool and plant a symlink to steer root's mount at an arbitrary target (local
-## privilege escalation). Ordering makes this safe on the normal path --
-## user-runtime-dir@.service (this ExecStartPost) completes BEFORE the user's
-## session (user@<uid>.service) starts any process, so there is no same-uid
-## process to race. The defences below additionally close a re-run while a
-## session is already live (manual restart / lingering session), structurally
-## rather than with a TOCTOU-racy path check:
-## - plain mkdir (NOT --parents) never follows a symlink and fails on ANY
-##   pre-existing entry, so a pre-planted symlink is refused outright;
-## - the fresh dir is pinned by an fd and the tmpfs is mounted/unmounted via
-##   /proc/self/fd/<n>, i.e. onto the PINNED INODE, not a re-resolvable name. To
-##   plant a symlink at the spool name an attacker must first rmdir this dir,
-##   which deletes the pinned inode -> the mount then FAILS instead of following
-##   the symlink; a rename only moves the mount to the dir's new location. Root
-##   therefore never mounts onto, or unmounts, a path it did not itself create;
-## - no chown (the mount's uid=/gid= own the tmpfs root), so no symlink-following
-##   chown remains;
-## - fail-open: on ANY non-success the root-owned dir is removed (EXIT trap) so
-##   the user's folder_init recreates it user-owned -- a lingering root:root 0700
-##   spool would lock the session out (EACCES).
+## SECURITY -- safe by construction. The spool's parent /run/msgcollector is
+## ROOT-OWNED (mode 0711): an unprivileged process cannot create, remove or swap
+## the per-uid entry (that needs write to a root-only directory), so root never
+## resolves the mount target through a user-planted symlink. There is no
+## confused-deputy / TOCTOU race to defend against -- unlike a spool under the
+## user-owned /run/user/<uid>, which would need fd-pinning gymnastics. The spool
+## dir is created user-owned (install -d) BEFORE the mount so a kernel without
+## nosymfollow still yields a usable (plain, unprotected) spool rather than
+## locking the user out; the mount is pure best-effort on top.
 
 ## provides was_executed
 # shellcheck source=../../../../helper-scripts/usr/libexec/helper-scripts/check_runtime.bsh
@@ -46,18 +34,6 @@ if ! declare -F was_executed >/dev/null; then
    printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
    exit 1
 fi
-
-## Fail-open cleanup: unless we finished with a good mount, drop a root-owned dir
-## we created so folder_init recreates it as the user (rmdir only removes an empty
-## dir; a swapped symlink makes it a no-op). Globals set by main().
-finish() {
-   if [ -n "${spool_fd:-}" ]; then
-      exec {spool_fd}<&- 2>/dev/null || true
-   fi
-   if [ "${created:-no}" = "yes" ] && [ "${mounted_ok:-no}" != "yes" ]; then
-      rmdir -- "${spool_dir}" 2>/dev/null || true
-   fi
-}
 
 main() {
    set -o errexit
@@ -68,12 +44,11 @@ main() {
    shopt -s shift_verbose
    export LC_ALL=C
 
-   ## Globals (NOT local): the EXIT trap finish() fires after main() returns and
-   ## must still see created/mounted_ok/spool_fd/spool_dir.
-   created="no"
-   mounted_ok="no"
-   spool_fd=""
-
+   mode="mount"
+   if [ "${1:-}" = "--umount" ]; then
+      mode="umount"
+      shift
+   fi
    uid="${1:-}"
 
    ## The unit passes %i (the uid); require numeric before it reaches a mount path.
@@ -89,76 +64,62 @@ main() {
       return 1
    fi
 
-   runtime_dir="/run/user/${uid}"
-   spool_dir="${runtime_dir}/msgcollector"
+   run_base="/run/msgcollector"
+   spool_dir="${run_base}/${uid}"
 
-   ## logind creates /run/user/<uid> per login; if absent there is nothing to do.
-   if [ ! -d "${runtime_dir}" ]; then
-      printf '%s\n' "$0: INFO: '${runtime_dir}' absent; nothing to mount." >&2
+   if [ "${mode}" = "umount" ]; then
+      ## Logout teardown: the mount and the per-uid dir are ours to remove.
+      umount -- "${spool_dir}" 2>/dev/null || true
+      rmdir -- "${spool_dir}" 2>/dev/null || true
       return 0
    fi
 
-   trap finish EXIT
+   ## Root-owned parent (0711): only root can create the per-uid entry, so no
+   ## unprivileged symlink can be planted at it -- the mount is race-free. root is
+   ## the running user, so the parent is root-owned; /run already exists, so only
+   ## this last component is created.
+   install --directory --mode=0711 -- "${run_base}"
 
-   ## Create the spool as a FRESH root-owned dir. Plain mkdir (no --parents) never
-   ## follows a symlink and fails (EEXIST) on ANY pre-existing entry, so root never
-   ## operates through a planted symlink.
-   if ! mkdir --mode=0700 -- "${spool_dir}" 2>/dev/null ; then
-      ## Something is already at the path. Accept ONLY our own nosymfollow mount
-      ## (idempotent re-run within a login); refuse anything else rather than
-      ## operate on user-controlled content as root.
-      if [ -L "${spool_dir}" ]; then
-         printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing." >&2
-         return 1
-      fi
-      existing_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
-      case ",${existing_options}," in
-         *,nosymfollow,*)
-            printf '%s\n' "$0: INFO: '${spool_dir}' already our nosymfollow mount; nothing to do." >&2
-            return 0
-            ;;
-      esac
-      printf '%s\n' "$0: ERROR: '${spool_dir}' exists and is not our nosymfollow mount; refusing." >&2
+   ## Idempotent re-run within a login: our nosymfollow mount already present.
+   existing_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
+   case ",${existing_options}," in
+      *,nosymfollow,*)
+         printf '%s\n' "$0: INFO: '${spool_dir}' already mounted nosymfollow." >&2
+         return 0
+         ;;
+   esac
+
+   ## Invariant: the root-owned parent means a symlink here is impossible; assert
+   ## it rather than operate through one as root.
+   if [ -L "${spool_dir}" ]; then
+      printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing." >&2
       return 1
    fi
-   created="yes"
 
-   ## Pin the fresh dir by an fd; mount the tmpfs ONTO the fd (/proc/self/fd), i.e.
-   ## onto the pinned inode. A concurrent rmdir of the dir makes this mount fail
-   ## (deleted inode) rather than follow a swapped symlink.
-   exec {spool_fd}< "${spool_dir}"
-   fd_path="/proc/self/fd/${spool_fd}"
+   ## Create user-owned up front (create+chown+mode in one) so the spool is
+   ## usable even when the mount below is skipped on an old kernel.
+   install --directory --owner="${uid}" --group="${uid}" --mode=0700 -- "${spool_dir}"
+
    mount --types tmpfs \
       --options "nosuid,nodev,noexec,nosymfollow,mode=0700,uid=${uid},gid=${uid}" \
-      tmpfs "${fd_path}"
+      tmpfs "${spool_dir}"
 
-   ## Require the tmpfs to be visible at the REAL spool path with nosymfollow. A
-   ## rename race lands it on the dir's new name (TARGET != spool_dir); a silent
-   ## nosymfollow drop shows in the options. Either way unmount it via the fd
-   ## (race-free) and refuse; the EXIT trap restores the fail-open plain dir.
-   effective_target="$(findmnt --noheadings --output TARGET -- "${spool_dir}" 2>/dev/null || true)"
+   ## Fail loud if nosymfollow was silently dropped, so a tmpfs WITHOUT the
+   ## protection never passes as success. Unmount it; the user-owned dir remains.
    effective_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
    case ",${effective_options}," in
       *,nosymfollow,*)
-         nosymfollow_ok="yes"
+         ## nosymfollow applied; proceed.
          ;;
       *)
-         nosymfollow_ok="no"
+         umount -- "${spool_dir}" 2>/dev/null || true
+         printf '%s\n' "$0: ERROR: nosymfollow not honored at '${spool_dir}' (options '${effective_options}'); unmounted and refusing." >&2
+         return 1
          ;;
    esac
-   if [ "${effective_target}" != "${spool_dir}" ] || [ "${nosymfollow_ok}" != "yes" ]; then
-      umount -- "${fd_path}" 2>/dev/null || true
-      printf '%s\n' "$0: ERROR: tmpfs not visible as nosymfollow at '${spool_dir}' (target '${effective_target}', options '${effective_options}'); unmounted and refusing." >&2
-      return 1
-   fi
 
-   ## Private propagation so the mount never leaks into another namespace
-   ## (/run/user/<uid> is already made private by remount-secure; be explicit).
-   mount --make-private -- "${fd_path}"
-
-   mounted_ok="yes"
-   exec {spool_fd}<&-
-   spool_fd=""
+   ## Private propagation so the mount never leaks into another namespace.
+   mount --make-private -- "${spool_dir}"
    printf '%s\n' "$0: INFO: '${spool_dir}' mounted nosymfollow." >&2
 }
 
