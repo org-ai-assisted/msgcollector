@@ -698,12 +698,13 @@ collector() {
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
       append_to_file
-
-      ## Trigger dispatcher-side rendering. The msgdispatcher session daemon owns the
-      ## GUI env (DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) and renders the progress bar, same
-      ## as popups/dialogs. The client (possibly confined, no GUI env) only writes files.
-      ## Sentinel written LAST: _parentpid, _progressbarx and _progressbartitlex already exist.
-      touch -- "${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx_done"
+      ## append_to_file writes the body, then touches the _progressbarx_done sentinel
+      ## (via --done, which every caller passes, same as popups/dialogs): body first,
+      ## sentinel last. That single close_write triggers dispatcher-side rendering --
+      ## the msgdispatcher session daemon owns the GUI env (DISPLAY/WAYLAND_DISPLAY/
+      ## XAUTHORITY) and renders the bar, same as popups/dialogs, while the client
+      ## (possibly confined, no GUI env) only writes files. Do NOT touch the sentinel
+      ## again here: a second close_write makes the daemon dispatch the bar twice.
    fi
    ## }}
 }
