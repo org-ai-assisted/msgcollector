@@ -694,28 +694,37 @@ collector() {
       if ! msgcollector_check "${progressbaridx}"; then
          die 4 "Variable 'progressbaridx' is empty or invalid."
       fi
+      ## Every spool file below is written as a FRESH regular file: unlink first
+      ## (safe-rm, which removes the LINK and never follows it), then a single '>'.
+      ## The client may run confined yet shares the spool dir with the unconfined
+      ## daemon, so another same-uid process can plant a symlink or fifo at these
+      ## paths. A bare '>' would FOLLOW a symlink (truncating or creating a victim
+      ## file the planter itself cannot reach) or BLOCK forever opening a readerless
+      ## fifo (wedging this client and every later bar for the same id+idx). Unlinking
+      ## first makes '>' create a plain file instead.
+      safe-rm --force -- "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
-      ## Always create the body file, even when the (sanitized) message is empty:
-      ## an empty progress message is valid (msgprogressbar renders its fallback and
-      ## the bar is then driven by --progressx updates), and the dispatcher keys bar
-      ## rendering on a REGULAR body file -- so "body present" must mean "a bar was
-      ## requested", not "the message was non-empty". append_to_file only writes the
-      ## body when non-empty, so seed it here first (truncating, so a reused id+idx
-      ## starts fresh rather than accumulating). Skipped under --onlyecho, which must
-      ## touch no files.
       if [ ! "${onlyecho}" = "1" ]; then
-         printf '%s' "" > "${write_to_file}"
+         ## Body written in ONE operation with its final content: no transient empty
+         ## body a concurrently-queued dispatch could cat and render as a spurious
+         ## empty bar. ALWAYS created, even when the (sanitized) message is empty: an
+         ## empty progress message is valid (msgprogressbar renders its fallback and
+         ## the bar is then driven by --progressx), and the dispatcher keys rendering
+         ## on a REGULAR body file -- "body present" must mean "a bar was requested",
+         ## not "the message was non-empty".
+         safe-rm --force -- "${write_to_file}"
+         printf '%s\n' "${message}" > "${write_to_file}"
+         ## The daemon (owns the GUI env: DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) renders
+         ## the bar; the client execs no yad. The single _progressbarx_done close_write
+         ## is the trigger -- touched LAST, after the body, and only here, so the daemon
+         ## dispatches exactly once (a second close_write would dispatch twice).
+         if [ "${done}" = "1" ]; then
+            safe-rm --force -- "${write_to_file}_done"
+            touch -- "${write_to_file}_done"
+         fi
       fi
-      append_to_file
-      ## append_to_file touches the _progressbarx_done sentinel last (via --done,
-      ## which every caller passes, same as popups/dialogs), after the body. That
-      ## single close_write triggers dispatcher-side rendering -- the msgdispatcher
-      ## session daemon owns the GUI env (DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) and
-      ## renders the bar, while the client (possibly confined, no GUI env) only writes
-      ## files. Do NOT touch the sentinel again here: a second close_write makes the
-      ## daemon dispatch the bar twice.
    fi
    ## }}
 }
