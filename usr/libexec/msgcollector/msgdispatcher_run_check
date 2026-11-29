@@ -38,6 +38,12 @@ msgdispatcher_run_check() {
    folder_init
 
    ## systemcheck sets GUI / CLI variables.
+   ## Dispatcher liveness is probed ONCE here (msgdispatcher_init calls
+   ## msgdispatcher_wait a single time) and latched for the whole run.
+   ## ACCEPTED RISK: a dispatcher that dies mid-run leaves this 'true', so
+   ## output_func_x keeps writing spool files nothing consumes. Not handled on
+   ## purpose -- the dispatcher is not expected to break, and per-output
+   ## liveness re-probing is not worth the complexity for this corner case.
    # shellcheck disable=SC2154
    if [ "${GUI}" = "true" ]; then
       if msgdispatcher_pid_check "gui" ; then
@@ -102,6 +108,8 @@ output_func_general() {
 }
 
 output_func_x() {
+   ## msgdispatcher_running_x is latched once (see msgdispatcher_run_check);
+   ## accepted-risk: it may read stale 'true' if the dispatcher died mid-run.
    if [ "${msgdispatcher_running_x}" = "true" ]; then
       output_func "$@"
       return "$?"
