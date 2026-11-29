@@ -340,6 +340,38 @@ msgdispatcher_handler() {
          true "----------"
          return 0
       fi
+      ## Progress bar. Two-token name: <identifier>_<progressbaridx>_progressbarx_done.
+      ## Rendered here because the session daemon owns the GUI env
+      ## (DISPLAY/WAYLAND_DISPLAY/XAUTHORITY); the client may be confined without it.
+      ## All progress-bar callers share this daemon's UID, so the SIGUSR2 cancel
+      ## bridge (msgprogressbar_kill_helper -> caller _parentpid) still delivers.
+      msgdispatcher_progressbar_stem="${file_name##*/}"
+      msgdispatcher_progressbar_stem="${msgdispatcher_progressbar_stem%_progressbarx_done}"
+      ## idx = everything after the first '_' (identifier is the first token); may
+      ## itself contain '_' or '-'. The exact compare below is the real guard.
+      msgdispatcher_progressbaridx="${msgdispatcher_progressbar_stem#*_}"
+      if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx_done" ]; then
+         if ! check_is_alpha_numeric "msgdispatcher_progressbaridx" 2>/dev/null; then
+            true "msgdispatcher_handler: progressbaridx is not alphanumeric, skipping."
+            true "----------"
+            return 0
+         fi
+         local pb_msg pb_title
+         pb_msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" 2>/dev/null)" || true
+         pb_title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbartitlex" 2>/dev/null)" || true
+         ## setsid: own session/process group so a cancel (yad --auto-kill SIGHUP)
+         ## cannot reach this long-running daemon. Background: never block the
+         ## inotify loop (the bar is long-lived). msgprogressbar runs the real race
+         ## guards and the cancel bridge; it owns _fifo/_progresstxt/_yadprogresspid/_parentpid.
+         setsid "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgprogressbar" --identifier "${msgdispatcher_identifier}" --progressbaridx "${msgdispatcher_progressbaridx}" --progressbartitlex "${pb_title}" --message "${pb_msg}" & disown
+         ## Remove the sentinel + consumed body/title. Leave _parentpid, _fifo,
+         ## _progresstxt, _yadprogresspid to msgprogressbar/msgprogress/kill_helper.
+         msgdispatcher_delete_progressbar "progressbarx_done"
+         msgdispatcher_delete_progressbar "progressbarx"
+         msgdispatcher_delete_progressbar "progressbartitlex"
+         true "----------"
+         return 0
+      fi
    elif [ "${cli}" = "1" ]; then
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli" ]; then
@@ -389,6 +421,31 @@ msgdispatcher_delete_wrapper() {
    validate_safe_filename "file_name"
 
    full_path="${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_appendix}"
+   check_is_not_empty_and_only_one_line "full_path"
+
+   if test -f "${full_path}" ; then
+      safe-rm -f -- "${full_path}"
+   else
+      true "INFO: file_name ${full_path} does not exist."
+   fi
+
+   ## In case above errors, do not additionally error out from this function.
+   true
+}
+
+msgdispatcher_delete_progressbar() {
+   local file_name full_path
+
+   msgdispatcher_appendix="$1"
+
+   check_is_alpha_numeric "msgdispatcher_identifier"
+   check_is_alpha_numeric "msgdispatcher_progressbaridx"
+   check_is_alpha_numeric "msgdispatcher_appendix"
+
+   file_name="${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_${msgdispatcher_appendix}"
+   validate_safe_filename "file_name"
+
+   full_path="${msgcollector_run_dir}/${file_name}"
    check_is_not_empty_and_only_one_line "full_path"
 
    if test -f "${full_path}" ; then

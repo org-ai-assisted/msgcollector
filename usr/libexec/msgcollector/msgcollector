@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -e
 
 ## Copyright (C) 2012 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
@@ -699,8 +699,11 @@ collector() {
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
       append_to_file
 
-      ## Cannot run from msgdispatcher due to user mismatch permission issues.
-      "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgprogressbar" --identifier "${identifier}" --progressbaridx "${progressbaridx}" --progressbartitlex "${progressbartitlex}" --message "${message}" & disown
+      ## Trigger dispatcher-side rendering. The msgdispatcher session daemon owns the
+      ## GUI env (DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) and renders the progress bar, same
+      ## as popups/dialogs. The client (possibly confined, no GUI env) only writes files.
+      ## Sentinel written LAST: _parentpid, _progressbarx and _progressbartitlex already exist.
+      touch -- "${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx_done"
    fi
    ## }}
 }
