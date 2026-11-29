@@ -11,6 +11,20 @@
 error_handler() {
    local exit_code="$?"
 
+   ## error_handler runs on a failure path, possibly "terminated very early" (see
+   ## the output_x/ex_funct notes below), under the CALLER's nounset. Baseline every
+   ## caller-global it reads so the bug-report dump and cleanup read empty instead of
+   ## aborting the handler itself with 'unbound variable'. A caller that set any of
+   ## these keeps its value (set-only-if-unset).
+   [ -v identifier ] || identifier=""
+   [ -v IDENTIFIER ] || IDENTIFIER=""
+   [ -v SCRIPTNAME ] || SCRIPTNAME=""
+   [ -v TITLE ] || TITLE=""
+   [ -v EXIT_CODE ] || EXIT_CODE=""
+   [ -v output_x ] || output_x=""
+   [ -v output_cli ] || output_cli=""
+   [ -v "output_opts[@]" ] || output_opts=()
+
    bash_command_backup="${BASH_COMMAND}"
    BUG="1"
 
