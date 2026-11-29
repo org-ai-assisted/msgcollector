@@ -15,6 +15,22 @@
 ## - mode=0700 + uid/gid: only the owning user can touch the spool.
 ## Failure is loud; the drop-in's '-' prefix keeps login safe on a kernel/
 ## util-linux without nosymfollow (no has-X||fallback probing in here).
+##
+## SECURITY -- this runs as ROOT and the spool's parent /run/user/<uid> is owned
+## and writable by the unprivileged user, so a same-uid process can plant a
+## symlink at the spool path; mkdir/mount FOLLOW a final-component symlink, which
+## would let the user steer root's file ops at an arbitrary target (local
+## privilege escalation). Mitigations, in order:
+## - plain mkdir (NOT --parents) never follows a symlink and fails on ANY
+##   pre-existing entry, so a pre-planted symlink is refused and root only ever
+##   mounts onto a FRESH dir it just created;
+## - no chown: the mount's uid=/gid= own the tmpfs root inode directly, so no
+##   symlink-following chown remains;
+## - after mounting, the effective mountpoint is re-read and REQUIRED to be the
+##   real spool path carrying nosymfollow; a tmpfs that a mkdir->mount TOCTOU
+##   race redirected elsewhere is unmounted and refused. A race win is a blind
+##   microsecond swap of a root-owned dir and leaves only a transient,
+##   self-unwound tmpfs (no chown -> no persistent escalation).
 
 set -o errexit
 set -o nounset
@@ -48,36 +64,57 @@ if [ ! -d "${runtime_dir}" ]; then
    exit 0
 fi
 
-## Already a mount point (re-run within a login): leave it.
-if findmnt --noheadings -- "${spool_dir}" >/dev/null 2>&1 ; then
-   printf '%s\n' "$0: INFO: '${spool_dir}' already mounted; nothing to do." >&2
-   exit 0
+## Create the spool as a FRESH root-owned dir. Plain mkdir (no --parents) never
+## follows a symlink and fails (EEXIST) on ANY pre-existing entry, so root never
+## operates through a planted symlink.
+if ! mkdir --mode=0700 -- "${spool_dir}" 2>/dev/null ; then
+   ## Something is already at the path. Accept ONLY our own nosymfollow mount
+   ## (idempotent re-run within a login); refuse anything else rather than
+   ## operate on user-controlled content as root. A planted symlink is refused;
+   ## even a race on this read only yields a refusal, which the drop-in's '-'
+   ## prefix renders harmless.
+   if [ -L "${spool_dir}" ]; then
+      printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing." >&2
+      exit 1
+   fi
+   existing_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
+   case ",${existing_options}," in
+      *,nosymfollow,*)
+         printf '%s\n' "$0: INFO: '${spool_dir}' already our nosymfollow mount; nothing to do." >&2
+         exit 0
+         ;;
+   esac
+   printf '%s\n' "$0: ERROR: '${spool_dir}' exists and is not our nosymfollow mount; refusing." >&2
+   exit 1
 fi
-
-## install --directory: create the spool (atomically with mode 0700) AND re-mode
-## a leftover dir from a pre-mount race; SC2174-free, unlike mkdir --parents
-## --mode.
-install --directory --mode=0700 -- "${spool_dir}"
-chown -- "${uid}:${uid}" "${spool_dir}"
 
 mount --types tmpfs \
    --options "nosuid,nodev,noexec,nosymfollow,mode=0700,uid=${uid},gid=${uid}" \
    tmpfs "${spool_dir}"
 
-## Private propagation so the mount never leaks into another namespace
-## (/run/user/<uid> is already made private by remount-secure; be explicit).
-mount --make-private "${spool_dir}"
-
-## Honest check: refuse a silent-green where the mount succeeded WITHOUT
-## nosymfollow (then the spool would still follow symlinks). findmnt prints the
-## effective options.
-spool_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}")"
-case ",${spool_options}," in
+## Verify the tmpfs landed on the REAL spool path with nosymfollow. A mkdir->mount
+## TOCTOU swap (spool replaced by a symlink after the fresh mkdir) would attach
+## the tmpfs to the symlink target instead; detect that by the effective
+## mountpoint differing from the spool path, and the missing-nosymfollow case by
+## the options. Either way, unmount the stray tmpfs and refuse.
+effective_target="$(findmnt --noheadings --output TARGET -- "${spool_dir}" 2>/dev/null || true)"
+effective_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
+case ",${effective_options}," in
    *,nosymfollow,*)
-      printf '%s\n' "$0: INFO: '${spool_dir}' mounted nosymfollow." >&2
+      nosymfollow_ok=yes
       ;;
    *)
-      printf '%s\n' "$0: ERROR: '${spool_dir}' mounted WITHOUT nosymfollow (options: '${spool_options}')." >&2
-      exit 1
+      nosymfollow_ok=no
       ;;
 esac
+if [ "${effective_target}" != "${spool_dir}" ] || [ "${nosymfollow_ok}" != "yes" ]; then
+   umount -- "${spool_dir}" 2>/dev/null || true
+   printf '%s\n' "$0: ERROR: tmpfs landed on '${effective_target}' (options: '${effective_options}'), not a nosymfollow '${spool_dir}'; unmounted and refusing." >&2
+   exit 1
+fi
+
+## Private propagation so the mount never leaks into another namespace
+## (/run/user/<uid> is already made private by remount-secure; be explicit).
+mount --make-private -- "${spool_dir}"
+
+printf '%s\n' "$0: INFO: '${spool_dir}' mounted nosymfollow." >&2
