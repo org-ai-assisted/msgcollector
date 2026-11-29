@@ -356,12 +356,15 @@ msgdispatcher_handler() {
             true "----------"
             return 0
          fi
-         ## Guard on a REGULAR body file, same as the messagex branch. Two reasons:
-         ## idempotency (the first dispatch consumes the body, so a duplicate _done
-         ## event finds it gone and skips, never launching a second empty bar that
-         ## would clobber the live one's shared fifo/_parentpid); and safety (a
-         ## non-regular body -- fifo or device -- would block the synchronous cat and
-         ## stall the whole dispatch loop, so test -f refuses it).
+         ## Guard on a REGULAR body file, same as the messagex branch. The client
+         ## always creates the body (even for an empty message), so "body present"
+         ## means a bar was requested and it is rendered -- an empty body renders
+         ## msgprogressbar's empty-message fallback. A MISSING body means a duplicate
+         ## _done whose body the first dispatch already consumed (idempotency: do not
+         ## relaunch an empty bar that would clobber the live one's fifo/_parentpid);
+         ## a NON-REGULAR body (fifo/device) must never be cat'd or it would stall the
+         ## synchronous loop. Either way the else arm drops the orphan sentinel, the
+         ## same cleanup every sibling branch does.
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" ]; then
             local pb_msg pb_title
             pb_msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" 2>/dev/null)" || true
@@ -376,6 +379,10 @@ msgdispatcher_handler() {
             msgdispatcher_delete_progressbar "progressbarx_done"
             msgdispatcher_delete_progressbar "progressbarx"
             msgdispatcher_delete_progressbar "progressbartitlex"
+         else
+            ## Orphan sentinel (duplicate already-consumed, or a non-regular body):
+            ## drop it so it neither lingers nor re-processes on a daemon restart.
+            msgdispatcher_delete_progressbar "progressbarx_done"
          fi
          true "----------"
          return 0

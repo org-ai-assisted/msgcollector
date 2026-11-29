@@ -697,14 +697,25 @@ collector() {
       printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
+      ## Always create the body file, even when the (sanitized) message is empty:
+      ## an empty progress message is valid (msgprogressbar renders its fallback and
+      ## the bar is then driven by --progressx updates), and the dispatcher keys bar
+      ## rendering on a REGULAR body file -- so "body present" must mean "a bar was
+      ## requested", not "the message was non-empty". append_to_file only writes the
+      ## body when non-empty, so seed it here first (truncating, so a reused id+idx
+      ## starts fresh rather than accumulating). Skipped under --onlyecho, which must
+      ## touch no files.
+      if [ ! "${onlyecho}" = "1" ]; then
+         printf '%s' "" > "${write_to_file}"
+      fi
       append_to_file
-      ## append_to_file writes the body, then touches the _progressbarx_done sentinel
-      ## (via --done, which every caller passes, same as popups/dialogs): body first,
-      ## sentinel last. That single close_write triggers dispatcher-side rendering --
-      ## the msgdispatcher session daemon owns the GUI env (DISPLAY/WAYLAND_DISPLAY/
-      ## XAUTHORITY) and renders the bar, same as popups/dialogs, while the client
-      ## (possibly confined, no GUI env) only writes files. Do NOT touch the sentinel
-      ## again here: a second close_write makes the daemon dispatch the bar twice.
+      ## append_to_file touches the _progressbarx_done sentinel last (via --done,
+      ## which every caller passes, same as popups/dialogs), after the body. That
+      ## single close_write triggers dispatcher-side rendering -- the msgdispatcher
+      ## session daemon owns the GUI env (DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) and
+      ## renders the bar, while the client (possibly confined, no GUI env) only writes
+      ## files. Do NOT touch the sentinel again here: a second close_write makes the
+      ## daemon dispatch the bar twice.
    fi
    ## }}
 }
