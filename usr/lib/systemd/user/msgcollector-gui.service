@@ -27,6 +27,36 @@ SystemCallErrorNumber=EPERM
 NoExecPaths=/tmp /var/tmp /dev/shm
 NoNewPrivileges=yes
 
+## Filesystem + kernel hardening (defense-in-depth). The primary spool symlink
+## fix is the dedicated nosymfollow spool mount; this block shrinks the daemon's
+## blast radius. ProtectSystem=full (NOT strict): strict also makes $HOME
+## read-only, which breaks the GTK/Qt/fontconfig cache writes the GUI children
+## (yad, the Qt dispatcher) perform. full keeps /usr /boot /etc read-only
+## (integrity) while leaving /home and /run (spool) writable, so no ReadWritePaths
+## gymnastics are needed.
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+
+## Deliberately NOT set -- would break (or risk breaking) the three GUI toolkits
+## (Qt xcb, GTK/yad, libnotify/kdialog). Kept commented so the reason sits next
+## to the directive.
+#ProtectSystem=strict                         ## read-only $HOME breaks GTK/Qt/fontconfig cache writes; full (above) is used instead
+#ProtectHome=tmpfs                             ## also wipes /run/user (spool + D-Bus + Wayland sockets) and hides XAUTHORITY -> GUI dead without a brittle BindPaths list
+#PrivateTmp=true                               ## hides /tmp/.X11-unix -> breaks Qt xcb + yad on X11 / Qubes
+#PrivateDevices=true                           ## hides /dev/dri -> may break GPU-accelerated Qt/yad rendering
+#ProtectProc=invisible                         ## plus ProcSubset=pid; low GUI risk but unverified for the daemon's ps/pstree here, left off pending a GUI test
+#RestrictAddressFamilies=AF_UNIX AF_NETLINK    ## fine for local-socket X/Wayland/D-Bus, but breaks a TCP DISPLAY (host:0); env not controlled here
+#SystemCallFilter=@system-service              ## allowlist too tight for the Qt/GTK/libnotify syscall surface; keep the ~memfd_create denylist above
+#IPAddressDeny=any                             ## same TCP DISPLAY caveat as RestrictAddressFamilies
+
 [Install]
 ## Not functional in Qubes.
 ## systemctl --user status graphical-session.target

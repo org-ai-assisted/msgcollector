@@ -19,6 +19,10 @@ verbose=""
 source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/has.bsh"
 #trap 'sleep 1' DEBUG
 
+## Bounds a hung I/O op so one cannot wedge the session-wide daemon: a planted
+## readerless FIFO at a spool path (every spool 'cat' below is wrapped) or a
+## stuck ~/.msgcollector write. The nosymfollow spool mount handles symlinks;
+## this handles FIFOs, which no mount option blocks.
 timeout_command=("timeout" "--kill-after" "1" "2")
 
 error_handler() {
@@ -190,7 +194,7 @@ dispatch_cli() {
 
    if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty" ]; then
       local parenttty
-      parenttty="$(cat "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty")" || true
+      parenttty="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty")" || true
       if [ "${parenttty}" = "/dev/tty1" ]; then
          ## When for example 'systemcheck' was run in 'tty1', then messages were
          ## already echoed by 'msgcollector'. No need to dispatch them again.
@@ -205,7 +209,7 @@ dispatch_cli() {
 dispatch_x_active() {
    local icon
    if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon" ]; then
-      icon="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon")" || true
+      icon="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon")" || true
    else
       ## Fallback.
       if [ -f "/usr/share/icons/gnome/24x24/status/info.png" ]; then
@@ -297,9 +301,9 @@ msgdispatcher_handler() {
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex" ]; then
             true "INFO: messagex file exists."
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex")" || true
-            title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_titlex")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typex")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex")" || true
+            title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_titlex")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typex")" || true
             dispatch_x_active "${type}" "${msg}"
             msgdispatcher_delete_wrapper "messagex_done"
             msgdispatcher_delete_wrapper "titlex"
@@ -316,9 +320,9 @@ msgdispatcher_handler() {
       fi
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex" ]; then
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex")" || true
-            title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextitle" 2>/dev/null)" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextype" 2>/dev/null)" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex")" || true
+            title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextitle" 2>/dev/null)" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextype" 2>/dev/null)" || true
             if [ "${type}" = "" ]; then
                type="info"
             fi
@@ -367,8 +371,8 @@ msgdispatcher_handler() {
          ## same cleanup every sibling branch does.
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" ]; then
             local pb_msg pb_title
-            pb_msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" 2>/dev/null)" || true
-            pb_title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbartitlex" 2>/dev/null)" || true
+            pb_msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" 2>/dev/null)" || true
+            pb_title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbartitlex" 2>/dev/null)" || true
             ## setsid: own session/process group so a cancel (yad --auto-kill SIGHUP)
             ## cannot reach this long-running daemon. Background: never block the
             ## inotify loop (the bar is long-lived). msgprogressbar runs the real race
@@ -391,8 +395,8 @@ msgdispatcher_handler() {
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli" ]; then
             true "INFO: waitmessagecli file exists."
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
             dispatch_cli "${msg}"
             msgdispatcher_delete_wrapper "waitmessagecli_done"
             msgdispatcher_delete_wrapper "waitmessagecli"
@@ -406,8 +410,8 @@ msgdispatcher_handler() {
       fi
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli" ]; then
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
             dispatch_cli "${msg}"
             msgdispatcher_delete_wrapper "messagecli_done"
             msgdispatcher_delete_wrapper "messagecli"

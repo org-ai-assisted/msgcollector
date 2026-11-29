@@ -1,0 +1,83 @@
+#!/bin/bash
+
+## Copyright (C) 2026 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## See the file COPYING for copying conditions.
+
+## style-ok: R-003 - 3-space to match the sibling msgcollector scripts.
+
+## Mount a private nosymfollow tmpfs over the per-user msgcollector spool
+## (/run/user/<uid>/msgcollector). Run as root from the user-runtime-dir@.service
+## ExecStartPost drop-in with the uid as $1.
+## - nosymfollow: the kernel refuses to follow any symlink on the mount, closing
+##   the spool's symlink confused-deputy read and write-redirect for all
+##   processes (a FIFO is not a symlink, so the legit spool FIFOs still work).
+## - nosuid,nodev,noexec: match logind/remount-secure hardening of /run/user.
+## - mode=0700 + uid/gid: only the owning user can touch the spool.
+## Failure is loud; the drop-in's '-' prefix keeps login safe on a kernel/
+## util-linux without nosymfollow (no has-X||fallback probing in here).
+
+set -o errexit
+set -o nounset
+set -o pipefail
+set -o errtrace
+shopt -s inherit_errexit
+shopt -s shift_verbose
+export LC_ALL=C
+
+uid="${1:-}"
+
+## The unit passes %i (the uid); require numeric before it reaches a mount path.
+case "${uid}" in
+   ''|*[!0-9]*)
+      printf '%s\n' "$0: ERROR: requires a numeric uid, got '${uid}'." >&2
+      exit 1
+      ;;
+esac
+
+if [ "$(id --user)" != "0" ]; then
+   printf '%s\n' "$0: ERROR: must run as root." >&2
+   exit 1
+fi
+
+runtime_dir="/run/user/${uid}"
+spool_dir="${runtime_dir}/msgcollector"
+
+## logind creates /run/user/<uid> per login; if absent there is nothing to do.
+if [ ! -d "${runtime_dir}" ]; then
+   printf '%s\n' "$0: INFO: '${runtime_dir}' absent; nothing to mount." >&2
+   exit 0
+fi
+
+## Already a mount point (re-run within a login): leave it.
+if findmnt --noheadings -- "${spool_dir}" >/dev/null 2>&1 ; then
+   printf '%s\n' "$0: INFO: '${spool_dir}' already mounted; nothing to do." >&2
+   exit 0
+fi
+
+## install --directory: create the spool (atomically with mode 0700) AND re-mode
+## a leftover dir from a pre-mount race; SC2174-free, unlike mkdir --parents
+## --mode.
+install --directory --mode=0700 -- "${spool_dir}"
+chown -- "${uid}:${uid}" "${spool_dir}"
+
+mount --types tmpfs \
+   --options "nosuid,nodev,noexec,nosymfollow,mode=0700,uid=${uid},gid=${uid}" \
+   tmpfs "${spool_dir}"
+
+## Private propagation so the mount never leaks into another namespace
+## (/run/user/<uid> is already made private by remount-secure; be explicit).
+mount --make-private "${spool_dir}"
+
+## Honest check: refuse a silent-green where the mount succeeded WITHOUT
+## nosymfollow (then the spool would still follow symlinks). findmnt prints the
+## effective options.
+spool_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}")"
+case ",${spool_options}," in
+   *,nosymfollow,*)
+      printf '%s\n' "$0: INFO: '${spool_dir}' mounted nosymfollow." >&2
+      ;;
+   *)
+      printf '%s\n' "$0: ERROR: '${spool_dir}' mounted WITHOUT nosymfollow (options: '${spool_options}')." >&2
+      exit 1
+      ;;
+esac
