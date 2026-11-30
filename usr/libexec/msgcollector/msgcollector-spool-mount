@@ -35,6 +35,23 @@ if ! declare -F was_executed >/dev/null; then
    exit 1
 fi
 
+run_base_is_sane() {
+   ## The whole design rests on /run/msgcollector being a real, root-owned
+   ## directory (only root can then create the per-uid entry). Refuse a symlink:
+   ## install/stat/umount would otherwise follow it and act on -- or widen the
+   ## mode of -- its target BEFORE any later check. Absent is sane: the mount
+   ## path creates it root-owned.
+   local base
+   base="$1"
+   if [ -L "${base}" ]; then
+      return 1
+   fi
+   if [ -e "${base}" ] && [ "$(stat --format='%u' -- "${base}")" != "0" ]; then
+      return 1
+   fi
+   return 0
+}
+
 main() {
    set -o errexit
    set -o nounset
@@ -68,8 +85,13 @@ main() {
    spool_dir="${run_base}/${uid}"
 
    if [ "${mode}" = "umount" ]; then
-      ## Logout teardown. Refuse a symlink (invariant: root-owned parent) so
-      ## umount/rmdir never act through a canonicalized target.
+      ## Logout teardown. Validate the parent AND the per-uid entry: an
+      ## intermediate symlink at the parent makes umount/rmdir act through a
+      ## canonicalized target even when the entry itself is not a symlink.
+      if ! run_base_is_sane "${run_base}"; then
+         printf '%s\n' "$0: ERROR: '${run_base}' is not a root-owned directory; refusing umount." >&2
+         return 1
+      fi
       if [ -L "${spool_dir}" ]; then
          printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing umount." >&2
          return 1
@@ -79,20 +101,16 @@ main() {
       return 0
    fi
 
-   ## Root-owned parent (0711): only root can create the per-uid entry, so no
-   ## unprivileged symlink can be planted at it -- the mount is race-free. root is
-   ## the running user, so the parent is root-owned; /run already exists, so only
-   ## this last component is created.
-   install --directory --mode=0711 -- "${run_base}"
-
-   ## The whole design rests on this parent being a root-owned real directory
-   ## (only root can then create the per-uid entry). Assert it rather than trust
-   ## it -- a symlink or non-root owner would break the no-unprivileged-write
-   ## guarantee the race-free mount depends on.
-   if [ -L "${run_base}" ] || [ "$(stat --format='%u' -- "${run_base}")" != "0" ]; then
+   ## Validate the parent BEFORE install can act on a bad one: install --directory
+   ## follows a symlinked '${run_base}' and would widen its target to 0711 before
+   ## any later check could refuse. Only root can create the per-uid entry, so the
+   ## mount is race-free; root is the running user, so a freshly created parent is
+   ## root-owned, and /run already exists, so only this last component is created.
+   if ! run_base_is_sane "${run_base}"; then
       printf '%s\n' "$0: ERROR: '${run_base}' is not a root-owned directory; refusing." >&2
       return 1
    fi
+   install --directory --mode=0711 -- "${run_base}"
 
    ## A symlink at the per-uid entry is impossible given the root-owned parent;
    ## refuse it BEFORE any findmnt/mount that would canonicalize the target.
