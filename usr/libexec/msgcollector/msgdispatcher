@@ -301,6 +301,11 @@ msgdispatcher_handler() {
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex" ]; then
             true "INFO: messagex file exists."
+            ## 'timeout cat || true' on the body files is accepted-as-is: small regular files
+            ## on the nosymfollow tmpfs, read only after the '_done' sentinel (writer touches
+            ## it LAST, post-write) so no partial read can occur; the 2s timeout cannot trip
+            ## here, and '|| true' deliberately keeps a stray timeout from killing this
+            ## long-running daemon via error_handler. A truncated read would be cosmetic only.
             msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex")" || true
             title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_titlex")" || true
             type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typex")" || true
