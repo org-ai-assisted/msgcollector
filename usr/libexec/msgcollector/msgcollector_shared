@@ -14,8 +14,8 @@ source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/strings.bsh"
 
 folder_init() {
    ## Spool: a nosymfollow tmpfs under the ROOT-OWNED /run/msgcollector parent
-   ## (no symlink race by construction), created per-login by
-   ## msgcollector-spool-mount via the user-runtime-dir@.service drop-in. The
+   ## (no symlink race by construction), created per-login by the shared
+   ## per-uid-runtime-mount primitive via the user-runtime-dir@.service drop-in. The
    ## daemon is graphical-session-only, so the hook has always run before it; we
    ## rely on the dir existing and a write fails loudly otherwise.
    ## MSGCOLLECTOR_RUN_DIR_BASE overrides the base for the test harness; unset ->
