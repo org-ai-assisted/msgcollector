@@ -29,7 +29,10 @@ error_handler() {
    BUG="1"
 
    local error_cause error_text
-   error_text="$1"
+   ## Guard $1 under the caller's nounset: as an ERR trap the handler is called
+   ## with NO positional args, so a bare "$1" aborts the handler itself with
+   ## 'unbound variable' -- same class as the caller-globals baselined above.
+   error_text="${1:-}"
    if [ "${error_text}" = "" ]; then
       error_cause="${FUNCNAME[0]} signal ERR detected with BASH_COMMAND:
 ${bash_command_backup}"
