@@ -13,11 +13,13 @@ source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/light_sleep.bsh"
 source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/strings.bsh"
 
 folder_init() {
-   ## Spool provided per-login by msgcollector-spool-mount via the
-   ## user-runtime-dir@.service drop-in: a nosymfollow tmpfs under the
-   ## ROOT-OWNED /run/msgcollector parent (no symlink race by construction). We
-   ## rely on that dir existing; a write loudly fails otherwise. MSGCOLLECTOR_RUN_DIR_BASE
-   ## overrides the base for the test harness; unset -> production path.
+   ## Spool: a nosymfollow tmpfs under the ROOT-OWNED /run/msgcollector parent
+   ## (no symlink race by construction), created per-login by
+   ## msgcollector-spool-mount via the user-runtime-dir@.service drop-in. The
+   ## daemon is graphical-session-only, so the hook has always run before it; we
+   ## rely on the dir existing and a write fails loudly otherwise.
+   ## MSGCOLLECTOR_RUN_DIR_BASE overrides the base for the test harness; unset ->
+   ## production path.
    # shellcheck disable=SC2034  # consumed by scripts that source this file
    msgcollector_run_dir="${MSGCOLLECTOR_RUN_DIR_BASE:-/run/msgcollector}/$(id -u)"
 }

@@ -68,7 +68,12 @@ main() {
    spool_dir="${run_base}/${uid}"
 
    if [ "${mode}" = "umount" ]; then
-      ## Logout teardown: the mount and the per-uid dir are ours to remove.
+      ## Logout teardown. Refuse a symlink (invariant: root-owned parent) so
+      ## umount/rmdir never act through a canonicalized target.
+      if [ -L "${spool_dir}" ]; then
+         printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing umount." >&2
+         return 1
+      fi
       umount -- "${spool_dir}" 2>/dev/null || true
       rmdir -- "${spool_dir}" 2>/dev/null || true
       return 0
@@ -80,6 +85,22 @@ main() {
    ## this last component is created.
    install --directory --mode=0711 -- "${run_base}"
 
+   ## The whole design rests on this parent being a root-owned real directory
+   ## (only root can then create the per-uid entry). Assert it rather than trust
+   ## it -- a symlink or non-root owner would break the no-unprivileged-write
+   ## guarantee the race-free mount depends on.
+   if [ -L "${run_base}" ] || [ "$(stat --format='%u' -- "${run_base}")" != "0" ]; then
+      printf '%s\n' "$0: ERROR: '${run_base}' is not a root-owned directory; refusing." >&2
+      return 1
+   fi
+
+   ## A symlink at the per-uid entry is impossible given the root-owned parent;
+   ## refuse it BEFORE any findmnt/mount that would canonicalize the target.
+   if [ -L "${spool_dir}" ]; then
+      printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing." >&2
+      return 1
+   fi
+
    ## Idempotent re-run within a login: our nosymfollow mount already present.
    existing_options="$(findmnt --noheadings --output OPTIONS -- "${spool_dir}" 2>/dev/null || true)"
    case ",${existing_options}," in
@@ -88,13 +109,6 @@ main() {
          return 0
          ;;
    esac
-
-   ## Invariant: the root-owned parent means a symlink here is impossible; assert
-   ## it rather than operate through one as root.
-   if [ -L "${spool_dir}" ]; then
-      printf '%s\n' "$0: ERROR: '${spool_dir}' is a symlink; refusing." >&2
-      return 1
-   fi
 
    ## Create user-owned up front (create+chown+mode in one) so the spool is
    ## usable even when the mount below is skipped on an old kernel.
