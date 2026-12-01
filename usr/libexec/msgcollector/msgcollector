@@ -417,15 +417,19 @@ cli_translate_gui_markup() {
    ## Translate line break tags to real newlines, but beware that these tags
    ## are often accompanied by real newlines already. Callers also write the
    ## break as '<br></br>' (e.g. error_handler, msgdispatcher); the CLOSE tag
-   ## '</br>' is not a real element and the '<br ?/?>' rule does not match it, so
-   ## collapse the WHOLE '<br></br>' PAIR to one newline first. Do NOT globally
-   ## delete '</br>': a global delete would glue a split '<' + '</br>' + 'br>'
-   ## into a '<br>' and synthesize a newline the raw text never had -- in CLI
-   ## mode only the first line gets the '[TYPE] [id]' prefix, so that is a forged
-   ## line. A STRAY '</br>' (no preceding '<br>') is not emitted by any caller;
-   ## it prints literally, as it did before this fix.
+   ## '</br>' is not a real element. Collapse the '<br></br>' PAIR to a single
+   ## '<br>' first (drop the bogus close), then let the ONE '<br>' rule insert
+   ## every newline. Two wrong alternatives, both rejected by reviewers:
+   ##  - a global '</br>' delete would glue a split '<' + '</br>' + 'br>' into a
+   ##    '<br>' and forge a newline the raw text never had -- in CLI mode only the
+   ##    first line gets the '[TYPE] [id]' prefix, so that is a forged line;
+   ##  - collapsing the pair straight to '\n' HERE would let the next rule's
+   ##    leading '[[:space:]]*' eat that '\n', merging adjacent breaks
+   ##    ('<br></br><br>' must stay TWO breaks, not one).
+   ## A stray '</br>' (no preceding '<br>') is not emitted by any caller; it
+   ## prints literally, as it did before this fix.
    text="$(printf '%s' "${text}" | sed -zE \
-      -e 's#[[:space:]]*<br ?/?>[[:space:]]*</br>[[:space:]]*#\n#g' \
+      -e 's#<br ?/?></br>#<br>#g' \
       -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
    printf '%s' "${text}"
