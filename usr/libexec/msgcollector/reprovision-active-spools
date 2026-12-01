@@ -13,39 +13,68 @@
 ## this to close that window. Idempotent (per-uid-runtime-mount no-ops an
 ## existing mount) and best-effort per uid (one failure must not stop the rest).
 
-set -o errexit
-set -o nounset
-set -o pipefail
-set -o errtrace
-shopt -s inherit_errexit
-shopt -s shift_verbose
-export LC_ALL=C
-
-spool_base="/run/msgcollector"
-
-## No systemd running (e.g. a chroot / container build): nothing to provision.
-## The marker dir is overridable so the regression test can exercise the
-## active-session path in a systemd-less CI container; unset -> the real /run
-## path, so production is byte-identical.
-if [ ! -d "${SYSTEMD_SYSTEM_DIR:-/run/systemd/system}" ]; then
-  exit 0
+## provides was_executed
+# shellcheck source=../../../../helper-scripts/usr/libexec/helper-scripts/check_runtime.bsh
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/check_runtime.bsh || true
+if ! declare -F was_executed >/dev/null; then
+  printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
+  exit 1
 fi
 
-## Enumerate ACTIVE user-runtime-dir@<uid>.service instances; the instance name
-## IS the uid. A field-1 read of 'systemctl list-units --plain', not a parser.
-while read -r runtime_unit; do
-  if [ -z "${runtime_unit}" ]; then
-    continue
+## Pure + strict-free so a unit test can source this file and drive it with
+## stubbed systemctl / per-uid-runtime-mount; main() owns strict mode.
+reprovision_active_spools() {
+  local spool_base="/run/msgcollector"
+
+  ## No systemd running (e.g. a chroot / container build): nothing to provision.
+  ## The marker dir is overridable so the regression test can exercise the
+  ## active-session path in a systemd-less CI container; unset -> the real /run
+  ## path, so production is byte-identical.
+  if [ ! -d "${SYSTEMD_SYSTEM_DIR:-/run/systemd/system}" ]; then
+    return 0
   fi
-  spool_uid="${runtime_unit#user-runtime-dir@}"
-  spool_uid="${spool_uid%.service}"
-  if [ -z "${spool_uid}" ]; then
-    continue
-  fi
-  "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/per-uid-runtime-mount \
-    --mount --path "${spool_base}" --uid "${spool_uid}" || true
-done < <(
-  systemctl list-units --no-legend --plain --state=active \
-    'user-runtime-dir@*.service' 2>/dev/null \
-    | awk '{ print $1 }'
-)
+
+  ## Enumerate ACTIVE user-runtime-dir@<uid>.service instances; the instance name
+  ## IS the uid. A field-1 read of 'systemctl list-units --plain', not a parser.
+  ## Capture the unit list into a variable FIRST, then iterate over a here-string:
+  ## no process substitution feeding the loop, and the loop body is not a subshell
+  ## (unlike a pipe), so it is simple to read and reason about. Best-effort: a
+  ## systemctl failure yields no units rather than aborting under errexit.
+  local runtime_units=""
+  runtime_units="$(
+    systemctl list-units --no-legend --plain --state=active \
+      'user-runtime-dir@*.service' 2>/dev/null \
+      | awk '{ print $1 }'
+  )" || true
+
+  local runtime_unit spool_uid
+  while read -r runtime_unit; do
+    if [ -z "${runtime_unit}" ]; then
+      continue
+    fi
+    spool_uid="${runtime_unit#user-runtime-dir@}"
+    spool_uid="${spool_uid%.service}"
+    if [ -z "${spool_uid}" ]; then
+      continue
+    fi
+    "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/per-uid-runtime-mount \
+      --mount --path "${spool_base}" --uid "${spool_uid}" || true
+  done <<< "${runtime_units}"
+}
+
+main() {
+  set -o errexit
+  set -o nounset
+  set -o pipefail
+  set -o errtrace
+  shopt -s inherit_errexit
+  shopt -s shift_verbose
+  export LC_ALL=C
+
+  reprovision_active_spools
+}
+
+## Only auto-run when executed, not when sourced (unit tests source it).
+if was_executed "${BASH_SOURCE[0]}"; then
+  main "$@"
+fi
