@@ -13,7 +13,17 @@ set -o errexit
 ## this upgrade. dpkg does not restart user-runtime-dir@ for logged-in users, so
 ## its ExecStartPost mount would not fire for them until next login. Idempotent
 ## and best-effort: a failure must never abort configuration.
-if [ "$1" = "configure" ]; then
+##
+## This provisions the per-uid MOUNT only. An msgdispatcher already running in a
+## user session keeps watching its pre-upgrade spool until that user re-logs in
+## -- a one-time degradation across the spool-path pivot that is accepted, since
+## forcibly restarting a user GUI daemon from a system maintainer script is
+## intrusive and fragile.
+if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+  ## daemon-reload first so an already-active user-runtime-dir@<uid> instance
+  ## learns the drop-in's new ExecStopPost and unmounts the spool at logout
+  ## (without it the mount provisioned below would survive to the next reboot).
+  systemctl daemon-reload || true
   /usr/libexec/msgcollector/reprovision-active-spools || true
 fi
 
