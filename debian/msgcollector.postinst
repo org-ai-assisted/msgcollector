@@ -5,7 +5,10 @@
 
 ## style-ok: R-010 - dpkg maintainer script: 'set -o errexit' is the Debian
 ## convention; the full strict preamble is inappropriate here (nounset and
-## pipefail would break the debhelper-injected #DEBHELPER# snippets).
+## pipefail would break the debhelper-injected maintscript snippets). Do NOT
+## write the literal debhelper token in any comment: dh_installdeb substitutes
+## EVERY occurrence textually (it does not skip comments), so a second token
+## would double-inject the autoscripts and leave a dangling syntax error.
 
 set -o errexit
 
@@ -19,7 +22,11 @@ set -o errexit
 ## -- a one-time degradation across the spool-path pivot that is accepted, since
 ## forcibly restarting a user GUI daemon from a system maintainer script is
 ## intrusive and fragile.
-if [ "$1" = "configure" ] && [ -d /run/systemd/system ]; then
+## DPKG_ROOT guard: on a chrootless install (dpkg --root / mmdebstrap
+## --mode=chrootless) /run/systemd/system is the BUILD HOST's, not the offline
+## target's, so without this the reprovision would run against the host's live
+## sessions. Mirrors the dh_installsystemduser DPKG_ROOT guard.
+if [ "$1" = "configure" ] && [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
   ## daemon-reload first so an already-active user-runtime-dir@<uid> instance
   ## learns the drop-in's new ExecStopPost and unmounts the spool at logout
   ## (without it the mount provisioned below would survive to the next reboot).
