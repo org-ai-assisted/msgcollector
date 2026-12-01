@@ -46,41 +46,41 @@ ${error_text}"
    ## to support this option.
    if [ -f /usr/share/whonix/marker ]; then
       local MSG="<p>###############################################################################
-<br></br>## ${SCRIPTNAME} script bug.
-<br></br>## No panic. Nothing is broken. Just some rare condition has been hit.
-<br></br>## Try again later. There is likely a solution for this problem.
-<br></br>## Please see News, Blog and User Help Forum.
-<br></br>## Please report this bug!
-<br></br>##
-<br></br>## identifier: ${identifier}
-<br></br>## IDENTIFIER: ${IDENTIFIER}
-<br></br>## exit_code: ${exit_code}
-<br></br>## error_cause: ${error_cause}
-<br></br>##
-<br></br>## For debugging, run:
-<br></br>##
-<br></br>## ${SCRIPTNAME} --debug
-<br></br>##
-<br></br>## Clean the output and report to developers.
-<br></br>#########################################################################</p>"
+<br>## ${SCRIPTNAME} script bug.
+<br>## No panic. Nothing is broken. Just some rare condition has been hit.
+<br>## Try again later. There is likely a solution for this problem.
+<br>## Please see News, Blog and User Help Forum.
+<br>## Please report this bug!
+<br>##
+<br>## identifier: ${identifier}
+<br>## IDENTIFIER: ${IDENTIFIER}
+<br>## exit_code: ${exit_code}
+<br>## error_cause: ${error_cause}
+<br>##
+<br>## For debugging, run:
+<br>##
+<br>## ${SCRIPTNAME} --debug
+<br>##
+<br>## Clean the output and report to developers.
+<br>#########################################################################</p>"
    else
       local MSG="<p>###############################################################################
-<br></br>## ${SCRIPTNAME} script bug.
-<br></br>## No panic. Nothing is broken. Just some rare condition has been hit.
-<br></br>## Try again later. There is likely a solution for this problem.
-<br></br>## Please see News, Blog and User Help Forum.
-<br></br>## Please report this bug!
-<br></br>##
-<br></br>## identifier: ${identifier}
-<br></br>## exit_code: ${exit_code}
-<br></br>## error_cause: ${error_cause}
-<br></br>##
-<br></br>## For debugging, run:
-<br></br>##
-<br></br>## ${SCRIPTNAME} --debug
-<br></br>##
-<br></br>## Clean the output and report to developers.
-<br></br>#########################################################################</p>"
+<br>## ${SCRIPTNAME} script bug.
+<br>## No panic. Nothing is broken. Just some rare condition has been hit.
+<br>## Try again later. There is likely a solution for this problem.
+<br>## Please see News, Blog and User Help Forum.
+<br>## Please report this bug!
+<br>##
+<br>## identifier: ${identifier}
+<br>## exit_code: ${exit_code}
+<br>## error_cause: ${error_cause}
+<br>##
+<br>## For debugging, run:
+<br>##
+<br>## ${SCRIPTNAME} --debug
+<br>##
+<br>## Clean the output and report to developers.
+<br>#########################################################################</p>"
    fi
 
    ## {{{ add/show error message
