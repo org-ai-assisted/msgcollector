@@ -427,9 +427,11 @@ cli_translate_gui_markup() {
    ##    leading '[[:space:]]*' eat that '\n', merging adjacent breaks
    ##    ('<br></br><br>' must stay TWO breaks, not one).
    ## A stray '</br>' (no preceding '<br>') is not emitted by any caller; it
-   ## prints literally, as it did before this fix.
+   ## prints literally, as it did before this fix. The '[[:space:]]*' between the
+   ## two tags tolerates HTML whitespace ('<br> </br>', '<br>\t</br>') -- still
+   ## one break, not a break plus a stray close.
    text="$(printf '%s' "${text}" | sed -zE \
-      -e 's#<br ?/?></br>#<br>#g' \
+      -e 's#<br ?/?>[[:space:]]*</br>#<br>#g' \
       -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
    printf '%s' "${text}"
