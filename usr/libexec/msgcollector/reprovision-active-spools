@@ -1,0 +1,48 @@
+#!/bin/bash
+
+## Copyright (C) 2026 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## See the file COPYING for copying conditions.
+
+## AI-Assisted
+
+## Re-provision the per-uid /run/msgcollector spool mount for every ACTIVE user
+## session. The mount is normally established by the ExecStartPost in the
+## user-runtime-dir@.service drop-in, which fires only at login. dpkg does NOT
+## restart user-runtime-dir@ for already-logged-in users on an upgrade, so their
+## spool would stay missing until next login; the msgcollector postinst calls
+## this to close that window. Idempotent (per-uid-runtime-mount no-ops an
+## existing mount) and best-effort per uid (one failure must not stop the rest).
+
+set -o errexit
+set -o nounset
+set -o pipefail
+set -o errtrace
+shopt -s inherit_errexit
+shopt -s shift_verbose
+export LC_ALL=C
+
+spool_base="/run/msgcollector"
+
+## No systemd running (e.g. a chroot / container build): nothing to provision.
+if [ ! -d /run/systemd/system ]; then
+  exit 0
+fi
+
+## Enumerate ACTIVE user-runtime-dir@<uid>.service instances; the instance name
+## IS the uid. A field-1 read of 'systemctl list-units --plain', not a parser.
+while read -r runtime_unit; do
+  if [ -z "${runtime_unit}" ]; then
+    continue
+  fi
+  spool_uid="${runtime_unit#user-runtime-dir@}"
+  spool_uid="${spool_uid%.service}"
+  if [ -z "${spool_uid}" ]; then
+    continue
+  fi
+  "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/per-uid-runtime-mount \
+    --mount --path "${spool_base}" --uid "${spool_uid}" || true
+done < <(
+  systemctl list-units --no-legend --plain --state=active \
+    'user-runtime-dir@*.service' 2>/dev/null \
+    | awk '{ print $1 }'
+)
