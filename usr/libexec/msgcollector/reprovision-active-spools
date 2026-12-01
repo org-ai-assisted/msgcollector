@@ -24,7 +24,10 @@ export LC_ALL=C
 spool_base="/run/msgcollector"
 
 ## No systemd running (e.g. a chroot / container build): nothing to provision.
-if [ ! -d /run/systemd/system ]; then
+## The marker dir is overridable so the regression test can exercise the
+## active-session path in a systemd-less CI container; unset -> the real /run
+## path, so production is byte-identical.
+if [ ! -d "${SYSTEMD_SYSTEM_DIR:-/run/systemd/system}" ]; then
   exit 0
 fi
 
