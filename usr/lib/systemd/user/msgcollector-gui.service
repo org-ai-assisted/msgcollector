@@ -34,6 +34,19 @@ NoNewPrivileges=yes
 ## (yad, the Qt dispatcher) perform. full keeps /usr /boot /etc read-only
 ## (integrity) while leaving /home and /run (incl. the /run/msgcollector spool)
 ## writable, so no ReadWritePaths gymnastics are needed.
+##
+## userns dependency (this is a `systemd --user` unit): the block below
+## (ProtectSystem, NoExecPaths above, ProtectKernel*, ProtectControlGroups, ...)
+## needs a mount namespace, which an unprivileged user manager builds only via an
+## IMPLICITLY-enabled PrivateUsers=self -> requires unprivileged userns (systemd
+## v254+). Kicksecure ships userns enabled (unprivileged_userns_clone=1, no
+## apparmor_restrict_unprivileged_userns), so these ENFORCE -- measured on
+## trixie/systemd-257: the service runs in a new userns (uid_map "1001 1001 1")
+## with /usr remounted read-only. If a guest ever restricts userns these are
+## SILENTLY skipped (not a failure); the W^X seccomp/prctl block above is
+## userns-independent and always applies. PrivateUsers= is left implicit (explicit
+## PrivateUsers=yes would fail-loud but restart-loop the GUI daemon on a restricted
+## guest). See developer-meta-files agents/systemd-wx-hardening.md.
 ProtectSystem=full
 ProtectKernelTunables=true
 ProtectKernelModules=true
