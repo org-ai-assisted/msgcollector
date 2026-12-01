@@ -414,9 +414,13 @@ cli_translate_gui_markup() {
    ## Translate hyperlinks to footnote form.
    text="$(cli_links_to_footnotes "${text}")"
 
-   ## Translate line break taks to real newlines, but beware that these tags
-   ## are often accompanied by real newlines already.
-   text="$(printf '%s' "${text}" | sed -zE -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
+   ## Translate line break tags to real newlines, but beware that these tags
+   ## are often accompanied by real newlines already. Callers also write the
+   ## break as '<br></br>' (e.g. error_handler, msgdispatcher); the CLOSE tag
+   ## '</br>' is not a real element and the '<br ?/?>' rule does not match it, so
+   ## delete it FIRST -- before the '<br>' rule inserts the newline, otherwise the
+   ## newline would be eaten as the '[[:space:]]*' preceding a later '</br>'.
+   text="$(printf '%s' "${text}" | sed -zE -e 's#</br>##g' -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
    printf '%s' "${text}"
 }
