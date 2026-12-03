@@ -41,12 +41,19 @@ NoNewPrivileges=yes
 ## IMPLICITLY-enabled PrivateUsers=self -> requires unprivileged userns (systemd
 ## v254+). Kicksecure ships userns enabled (unprivileged_userns_clone=1, no
 ## apparmor_restrict_unprivileged_userns), so these ENFORCE -- measured on
-## trixie/systemd-257: the service runs in a new userns (uid_map "1001 1001 1")
-## with /usr remounted read-only. If a guest ever restricts userns these are
-## SILENTLY skipped (not a failure); the W^X seccomp/prctl block above is
-## userns-independent and always applies. PrivateUsers= is left implicit (explicit
-## PrivateUsers=yes would fail-loud but restart-loop the GUI daemon on a restricted
-## guest). See developer-meta-files agents/systemd-wx-hardening.md.
+## trixie/systemd-257: the service runs in a new userns with /usr remounted
+## read-only. The W^X seccomp/prctl block above is userns-INDEPENDENT and always
+## applies. WARNING: the mount + ProtectKernel*/ProtectClock block does NOT silently
+## degrade if a guest restricts userns. MEASURED (user.max_user_namespaces=0): the
+## mount REMOUNTS skip, but a mount directive forces PrivateUsers=self, so systemd
+## commits to the privileged-in-userns exec path; the userns then fails and the
+## committed capability drop (needs CAP_SETPCAP) runs unprivileged -> the unit
+## HARD-FAILS at step CAPABILITIES (exit 218) and Restart=always restart-loops, so
+## the GUI message daemon dies. Leaving PrivateUsers= implicit does NOT avoid this
+## (the mount directives force the userns attempt regardless; explicit
+## PrivateUsers=yes fails the same way). A userns-restricting flavor MUST strip this
+## mount+capability block, keeping only the W^X block above.
+## See developer-meta-files agents/systemd-wx-hardening.md.
 ProtectSystem=full
 ProtectKernelTunables=true
 ProtectKernelModules=true
