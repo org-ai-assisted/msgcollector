@@ -6,5 +6,5 @@
 
 import sys
 in_ = sys.argv[1]
-out = '<br />\n'.join(in_.split('\n'))
+out = '<br>\n'.join(in_.split('\n'))
 print(out)

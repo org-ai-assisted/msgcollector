@@ -13,23 +13,15 @@ source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/light_sleep.bsh"
 source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/strings.bsh"
 
 folder_init() {
-   ## Honor XDG_RUNTIME_DIR (the systemd / XDG base-dir spec env
-   ## var for the user's runtime directory). On a logind session
-   ## this is /run/user/$(id -u); in containers / chroots / CI
-   ## runners that lack a logind setup, the consumer (e.g. the
-   ## integration-test harness) can export an alternate path so
-   ## every msgcollector subprocess uses the same dir.
-   msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-   if test -d "${msgcollector_run_id_folder}" ; then
-      true "folder_init: INFO: msgcollector_run_id_folder exists."
-      msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
-      if ! test -d "${msgcollector_run_dir}" ; then
-         mkdir --parents -- "${msgcollector_run_dir}"
-      fi
-   else
-      true "folder_init: INFO: msgcollector_run_id_folder does not exist. Falling back to mktemp."
-      msgcollector_run_dir="$(mktemp --directory)"
-   fi
+   ## Spool: a nosymfollow tmpfs under the ROOT-OWNED /run/msgcollector parent
+   ## (no symlink race by construction), created per-login by the shared
+   ## per-uid-runtime-mount primitive via the user-runtime-dir@.service drop-in. The
+   ## daemon is graphical-session-only, so the hook has always run before it; we
+   ## rely on the dir existing and a write fails loudly otherwise.
+   ## MSGCOLLECTOR_RUN_DIR_BASE overrides the base for the test harness; unset ->
+   ## production path.
+   # shellcheck disable=SC2034  # consumed by scripts that source this file
+   msgcollector_run_dir="${MSGCOLLECTOR_RUN_DIR_BASE:-/run/msgcollector}/$(id -u)"
 }
 
 loop_protection() {

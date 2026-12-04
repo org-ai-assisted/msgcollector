@@ -1,0 +1,78 @@
+#!/bin/bash
+
+## Copyright (C) 2026 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## See the file COPYING for copying conditions.
+
+## AI-Assisted
+
+## Tear down every per-uid /run/msgcollector spool mount. Called from the package
+## prerm on REMOVAL: logged-in users do NOT log out during removal, and the
+## user-runtime-dir@.service drop-in (whose ExecStopPost unmounts the spool at
+## logout) is about to be deleted, so without this the active per-uid tmpfs mounts
+## would leak until the next reboot. The inverse of reprovision-active-spools:
+## reprovision enumerates active SESSIONS (systemctl) because it provisions for
+## them; teardown enumerates actual MOUNTS (findmnt) so a spool whose session has
+## already left systemctl's active list is still cleaned. Idempotent and
+## best-effort per uid (one failure must not stop the rest).
+
+## provides was_executed
+# shellcheck source=../../../../helper-scripts/usr/libexec/helper-scripts/check_runtime.bsh
+source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/check_runtime.bsh || true
+if ! declare -F was_executed >/dev/null; then
+  printf '%s\n' "$0: ERROR: cannot source check_runtime.bsh!" >&2
+  exit 1
+fi
+
+## Pure + strict-free so a unit test can source this file and drive it with a
+## stubbed findmnt / per-uid-runtime-mount; main() owns strict mode.
+deprovision_active_spools() {
+  ## Base overridable via the same MSGCOLLECTOR_RUN_DIR_BASE seam msgcollector_shared
+  ## uses (unset -> /run/msgcollector, so production is byte-identical). deprovision
+  ## does a real filesystem op (the final rmdir) and an enumeration keyed on this
+  ## path, so the override lets the unit test target a temp tree and never touch the
+  ## host's /run/msgcollector. (reprovision needs no such seam: it only passes the
+  ## path to per-uid-runtime-mount, with no filesystem op of its own.)
+  local spool_base="${MSGCOLLECTOR_RUN_DIR_BASE:-/run/msgcollector}"
+
+  ## Enumerate ALL current mounts (captured FIRST, then iterated over a here-string:
+  ## no process substitution feeding the loop and the body is not a subshell). A
+  ## findmnt failure yields no mounts rather than aborting under errexit.
+  local all_mounts=""
+  all_mounts="$(findmnt --list --noheadings --output TARGET 2>/dev/null)" || true
+
+  local spool_mount spool_uid
+  while read -r spool_mount; do
+    ## Keep only per-uid spool mounts '<base>/<uid>[/...]' -> '<uid>'. A target NOT
+    ## under '<base>/' does not strip: it stays absolute, so the leading-'/' cut
+    ## yields an EMPTY uid and is skipped. Thus '/run/user/<uid>' and a '<base>X'
+    ## look-alike are both excluded by this one check -- no separate filter, not a
+    ## parser. (Dropping the empty-uid guard WOULD umount them, so the test pins it.)
+    spool_uid="${spool_mount#"${spool_base}/"}"
+    spool_uid="${spool_uid%%/*}"
+    if [ -z "${spool_uid}" ]; then
+      continue
+    fi
+    "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/per-uid-runtime-mount \
+      --umount --path "${spool_base}" --uid "${spool_uid}" || true
+  done <<< "${all_mounts}"
+
+  ## Remove the now-empty base (best-effort; left for the next reboot if still busy).
+  rmdir -- "${spool_base}" 2>/dev/null || true
+}
+
+main() {
+  set -o errexit
+  set -o nounset
+  set -o pipefail
+  set -o errtrace
+  shopt -s inherit_errexit
+  shopt -s shift_verbose
+  export LC_ALL=C
+
+  deprovision_active_spools
+}
+
+## Only auto-run when executed, not when sourced (unit tests source it).
+if was_executed "${BASH_SOURCE[0]}"; then
+  main "$@"
+fi
