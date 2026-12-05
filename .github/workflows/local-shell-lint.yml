@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
 
       - name: Run shellcheck
-        uses: org-ai-assisted/developer-meta-files/.github/actions/shellcheck@master
+        uses: org-ai-assisted/developer-meta-files/.github/actions/shellcheck@ai
         with:
           paths: 'usr/libexec/msgcollector etc/profile.d'
           ## SC1091/SC1090: external sourced files not followed.
