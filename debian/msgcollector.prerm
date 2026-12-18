@@ -1,0 +1,29 @@
+#!/bin/bash
+
+## Copyright (C) 2026 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## See the file COPYING for copying conditions.
+
+## style-ok: R-010 - dpkg maintainer script: 'set -o errexit' is the Debian
+## convention; the full strict preamble is inappropriate here (nounset and
+## pipefail would break the debhelper-injected maintscript snippets). Do NOT
+## write the literal debhelper token in any comment: dh_installdeb substitutes
+## EVERY occurrence textually (it does not skip comments), so a second token
+## would double-inject the autoscripts and leave a dangling syntax error.
+
+set -o errexit
+
+## On package REMOVAL (not upgrade) tear down the per-uid /run/msgcollector spool
+## mounts for still-logged-in sessions: they do not log out during removal and the
+## user-runtime-dir@.service drop-in's ExecStopPost umount is about to be deleted,
+## so without this the active per-uid tmpfs mounts would leak until the next reboot.
+## '$1' = "remove" only (on "upgrade" the new version re-provisions; tearing down
+## mid-upgrade would drop a logged-in user's spool). DPKG_ROOT guard: on a chrootless
+## removal /run/systemd/system is the BUILD HOST's, not the offline target's, so skip
+## it. Best-effort: a failure must never abort removal. Mirrors the postinst guard.
+if [ "$1" = "remove" ] && [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
+  /usr/libexec/msgcollector/deprovision-active-spools || true
+fi
+
+#DEBHELPER#
+
+exit 0

@@ -27,6 +27,56 @@ SystemCallErrorNumber=EPERM
 NoExecPaths=/tmp /var/tmp /dev/shm
 NoNewPrivileges=yes
 
+## Filesystem + kernel hardening (defense-in-depth). The primary spool symlink
+## fix is the dedicated nosymfollow spool mount; this block shrinks the daemon's
+## blast radius. ProtectSystem=full (NOT strict): strict also makes $HOME
+## read-only, which breaks the GTK/Qt/fontconfig cache writes the GUI children
+## (yad, the Qt dispatcher) perform. full keeps /usr /boot /etc read-only
+## (integrity) while leaving /home and /run (incl. the /run/msgcollector spool)
+## writable, so no ReadWritePaths gymnastics are needed.
+##
+## userns dependency (this is a `systemd --user` unit): the block below
+## (ProtectSystem, NoExecPaths above, ProtectKernel*, ProtectControlGroups, ...)
+## needs a mount namespace, which an unprivileged user manager builds only via an
+## IMPLICITLY-enabled PrivateUsers=self -> requires unprivileged userns (systemd
+## v254+). Kicksecure ships userns enabled (unprivileged_userns_clone=1, no
+## apparmor_restrict_unprivileged_userns), so these ENFORCE -- measured on
+## trixie/systemd-257: the service runs in a new userns with /usr remounted
+## read-only. The W^X seccomp/prctl block above is userns-INDEPENDENT and always
+## applies. WARNING: the mount + ProtectKernel*/ProtectClock block does NOT silently
+## degrade if a guest restricts userns. MEASURED (user.max_user_namespaces=0): the
+## mount REMOUNTS skip, but a mount directive forces PrivateUsers=self, so systemd
+## commits to the privileged-in-userns exec path; the userns then fails and the
+## committed capability drop (needs CAP_SETPCAP) runs unprivileged -> the unit
+## HARD-FAILS at step CAPABILITIES (exit 218) and Restart=always restart-loops, so
+## the GUI message daemon dies. Leaving PrivateUsers= implicit does NOT avoid this
+## (the mount directives force the userns attempt regardless; explicit
+## PrivateUsers=yes fails the same way). A userns-restricting flavor MUST strip this
+## mount+capability block, keeping only the W^X block above.
+## See developer-meta-files agents/systemd-wx-hardening.md.
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+
+## Deliberately NOT set -- would break (or risk breaking) the three GUI toolkits
+## (Qt xcb, GTK/yad, libnotify/kdialog). Kept commented so the reason sits next
+## to the directive.
+#ProtectSystem=strict                         ## read-only $HOME breaks GTK/Qt/fontconfig cache writes; full (above) is used instead
+#ProtectHome=tmpfs                             ## also wipes /run/user (D-Bus + Wayland sockets) and hides XAUTHORITY -> GUI dead without a brittle BindPaths list
+#PrivateTmp=true                               ## hides /tmp/.X11-unix -> breaks Qt xcb + yad on X11 / Qubes
+#PrivateDevices=true                           ## hides /dev/dri -> may break GPU-accelerated Qt/yad rendering
+#ProtectProc=invisible                         ## plus ProcSubset=pid; low GUI risk but unverified for the daemon's ps/pstree here, left off pending a GUI test
+#RestrictAddressFamilies=AF_UNIX AF_NETLINK    ## fine for local-socket X/Wayland/D-Bus, but breaks a TCP DISPLAY (host:0); env not controlled here
+#SystemCallFilter=@system-service              ## allowlist too tight for the Qt/GTK/libnotify syscall surface; keep the ~memfd_create denylist above
+#IPAddressDeny=any                             ## same TCP DISPLAY caveat as RestrictAddressFamilies
+
 [Install]
 ## Not functional in Qubes.
 ## systemctl --user status graphical-session.target
