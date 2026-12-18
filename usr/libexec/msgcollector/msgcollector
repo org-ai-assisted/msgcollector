@@ -414,11 +414,8 @@ cli_translate_gui_markup() {
    ## Translate hyperlinks to footnote form.
    text="$(cli_links_to_footnotes "${text}")"
 
-   ## Translate line-break tags to real newlines. Callers emit the HTML5 void
-   ## element '<br>' (also tolerating the self-closing '<br/>' / '<br />'). The
-   ## surrounding '[[:space:]]*' absorbs HTML whitespace already adjacent to the
-   ## tag, so a break plus a source newline collapses to ONE newline. Must run
-   ## before strip-markup, which would otherwise drop the tag and emit no break.
+   ## Translate line break tags to real newlines, but beware that these tags
+   ## are often accompanied by real newlines already.
    text="$(printf '%s' "${text}" | sed -zE \
       -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
@@ -701,29 +698,11 @@ collector() {
       printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
-      if [ ! "${onlyecho}" = "1" ]; then
-         ## Always write the body, even for an empty message: the daemon keys bar
-         ## rendering on a REGULAR body file ("body present" means "a bar was
-         ## requested"), and an empty progress message is valid (msgprogressbar renders
-         ## its fallback; text streams in later via --progressx). '>>' matches
-         ## append_to_file's own body write byte-for-byte (empty message -> a lone
-         ## newline, which the daemon's cat-strips to ""), so this introduces no new
-         ## spool-write exposure. Like every field in this file-drop IPC (title, icon,
-         ## tty, parentpid, ...), it is a bare redirect: a same-uid process able to
-         ## plant a symlink/fifo at the spool path could aim or block the write, but
-         ## that process can equally write these files directly, so it is out of scope
-         ## here -- the same posture as msgprogress's safe_file_write (which guards only
-         ## the readerless-fifo freeze, not symlink following). Hardening ALL spool
-         ## writes with O_NOFOLLOW, client and daemon, is a separate codebase-wide task.
-         printf '%s\n' "${message}" >> "${write_to_file}"
-         ## The daemon (owns the GUI env: DISPLAY/WAYLAND_DISPLAY/XAUTHORITY) renders
-         ## the bar; the client execs no yad. The single _progressbarx_done close_write
-         ## is the trigger -- touched LAST, after the body, and only here, so the daemon
-         ## dispatches exactly once (a second close_write would dispatch twice).
-         if [ "${done}" = "1" ]; then
-            touch -- "${write_to_file}_done"
-         fi
-      fi
+      ## TODO: There used to be a small routine here that was roughly the same
+      ## as append_to_file but ignored newlinecli and nonewlinex. Do we need to
+      ## add a mode to append_to_file to ignore those variables and then use it
+      ## here? Do not reintroduce the line routine here again.
+      append_to_file
    fi
    ## }}
 }

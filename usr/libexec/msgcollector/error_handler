@@ -11,11 +11,6 @@
 error_handler() {
    local exit_code="$?"
 
-   ## error_handler runs on a failure path, possibly "terminated very early" (see
-   ## the output_x/ex_funct notes below), under the CALLER's nounset. Baseline every
-   ## caller-global it reads so the bug-report dump and cleanup read empty instead of
-   ## aborting the handler itself with 'unbound variable'. A caller that set any of
-   ## these keeps its value (set-only-if-unset).
    [ -v identifier ] || identifier=""
    [ -v IDENTIFIER ] || IDENTIFIER=""
    [ -v SCRIPTNAME ] || SCRIPTNAME=""
@@ -29,9 +24,6 @@ error_handler() {
    BUG="1"
 
    local error_cause error_text
-   ## Guard $1 under the caller's nounset: as an ERR trap the handler is called
-   ## with NO positional args, so a bare "$1" aborts the handler itself with
-   ## 'unbound variable' -- same class as the caller-globals baselined above.
    error_text="${1:-}"
    if [ "${error_text}" = "" ]; then
       error_cause="${FUNCNAME[0]} signal ERR detected with BASH_COMMAND:
