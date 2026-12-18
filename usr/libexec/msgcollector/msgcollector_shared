@@ -13,15 +13,19 @@ source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/light_sleep.bsh"
 source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/strings.bsh"
 
 folder_init() {
-   ## Spool: a nosymfollow tmpfs under the ROOT-OWNED /run/msgcollector parent
-   ## (no symlink race by construction), created per-login by the shared
-   ## per-uid-runtime-mount primitive via the user-runtime-dir@.service drop-in. The
-   ## daemon is graphical-session-only, so the hook has always run before it; we
-   ## rely on the dir existing and a write fails loudly otherwise.
-   ## MSGCOLLECTOR_RUN_DIR_BASE overrides the base for the test harness; unset ->
-   ## production path.
+   ## Honor XDG_RUNTIME_DIR (the XDG/systemd per-user runtime dir; on a logind
+   ## session /run/user/$(id -u)). A container / chroot / CI runner without logind
+   ## can export an alternate path so every msgcollector subprocess shares one dir;
+   ## with none, fall back to a fresh mktemp dir. The per-uid /run/user dir is
+   ## already 0700 and user-owned, and the spool is created under it on demand.
+   local base
+   base="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+   if ! test -d "${base}" ; then
+      base="$(mktemp --directory)"
+   fi
    # shellcheck disable=SC2034  # consumed by scripts that source this file
-   msgcollector_run_dir="${MSGCOLLECTOR_RUN_DIR_BASE:-/run/msgcollector}/$(id -u)"
+   msgcollector_run_dir="${base}/msgcollector"
+   mkdir --parents -- "${msgcollector_run_dir}"
 }
 
 loop_protection() {
