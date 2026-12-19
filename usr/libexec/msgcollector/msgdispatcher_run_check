@@ -31,6 +31,10 @@ msgdispatcher_pid_check() {
    fi
 }
 
+## Note: Once msgdispatcher is detected as running, the script that calls this
+## function will assume it will not exit at least until the caller finishes
+## running. This is safe, worst case scenario some communication files will
+## build up in msgdispatcher's communication dir.
 msgdispatcher_run_check() {
    # shellcheck source=./msgcollector_shared
    source "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgcollector_shared"
@@ -38,12 +42,6 @@ msgdispatcher_run_check() {
    folder_init
 
    ## systemcheck sets GUI / CLI variables.
-   ## Dispatcher liveness is probed ONCE here (msgdispatcher_init calls
-   ## msgdispatcher_wait a single time) and latched for the whole run.
-   ## ACCEPTED RISK: a dispatcher that dies mid-run leaves this 'true', so
-   ## output_func_x keeps writing spool files nothing consumes. Not handled on
-   ## purpose -- the dispatcher is not expected to break, and per-output
-   ## liveness re-probing is not worth the complexity for this corner case.
    # shellcheck disable=SC2154
    if [ "${GUI}" = "true" ]; then
       if msgdispatcher_pid_check "gui" ; then
@@ -59,9 +57,6 @@ msgdispatcher_run_check() {
 }
 
 msgdispatcher_init() {
-   ## Source-default the running-state flags so msgdispatcher_wait's pre-check
-   ## and output_func_x read them safely under nounset; msgdispatcher_run_check
-   ## flips them to 'true' when the dispatcher process is live.
    msgdispatcher_running_x="false"
    msgdispatcher_running_cli="false"
 
@@ -108,8 +103,6 @@ output_func_general() {
 }
 
 output_func_x() {
-   ## msgdispatcher_running_x is latched once (see msgdispatcher_run_check);
-   ## accepted-risk: it may read stale 'true' if the dispatcher died mid-run.
    if [ "${msgdispatcher_running_x}" = "true" ]; then
       output_func "$@"
       return "$?"

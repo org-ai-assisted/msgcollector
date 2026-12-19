@@ -13,19 +13,23 @@ source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/light_sleep.bsh"
 source "${HELPER_SCRIPTS_PATH:-}/usr/libexec/helper-scripts/strings.bsh"
 
 folder_init() {
-   ## Honor XDG_RUNTIME_DIR (the XDG/systemd per-user runtime dir; on a logind
-   ## session /run/user/$(id -u)). A container / chroot / CI runner without logind
-   ## can export an alternate path so every msgcollector subprocess shares one dir;
-   ## with none, fall back to a fresh mktemp dir. The per-uid /run/user dir is
-   ## already 0700 and user-owned, and the spool is created under it on demand.
-   local base
-   base="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-   if ! test -d "${base}" ; then
-      base="$(mktemp --directory)"
+   ## Honor XDG_RUNTIME_DIR (the systemd / XDG base-dir spec env
+   ## var for the user's runtime directory). On a logind session
+   ## this is /run/user/$(id -u); in containers / chroots / CI
+   ## runners that lack a logind setup, the consumer (e.g. the
+   ## integration-test harness) can export an alternate path so
+   ## every msgcollector subprocess uses the same dir.
+   msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+   if test -d "${msgcollector_run_id_folder}" ; then
+      true "folder_init: INFO: msgcollector_run_id_folder exists."
+      msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
+      if ! test -d "${msgcollector_run_dir}" ; then
+         mkdir --parents -- "${msgcollector_run_dir}"
+      fi
+   else
+      true "folder_init: INFO: msgcollector_run_id_folder does not exist. Falling back to mktemp."
+      msgcollector_run_dir="$(mktemp --directory)"
    fi
-   # shellcheck disable=SC2034  # consumed by scripts that source this file
-   msgcollector_run_dir="${base}/msgcollector"
-   mkdir --parents -- "${msgcollector_run_dir}"
 }
 
 loop_protection() {

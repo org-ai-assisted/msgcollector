@@ -1,9 +1,0 @@
-## Copyright (C) 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
-## See the file COPYING for copying conditions.
-
-  ## msgcollector client spool: /run/user/<uid>/msgcollector, created on demand by
-  ## the msgcollector client (folder_init). owner-qualified: a confined client
-  ## touches only its own uid's spool.
-  ## Included by any AppArmor-confined consumer that execs the msgcollector client.
-  owner /run/user/[0-9]*/msgcollector/ rwk,
-  owner /run/user/[0-9]*/msgcollector/** rwk,
