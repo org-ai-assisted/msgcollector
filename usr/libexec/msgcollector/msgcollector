@@ -698,11 +698,12 @@ collector() {
       printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
-      ## TODO: There used to be a small routine here that was roughly the same
-      ## as append_to_file but ignored newlinecli and nonewlinex. Do we need to
-      ## add a mode to append_to_file to ignore those variables and then use it
-      ## here? Do not reintroduce the line routine here again.
-      append_to_file
+      ## 'progressbar' mode writes the body UNCONDITIONALLY (even for an empty
+      ## message): the daemon keys bar rendering on a regular body file ("body
+      ## present" == "a bar was requested"); an empty progress message is valid
+      ## (msgprogressbar renders its fallback, text streams in later via
+      ## --progressx). newlinecli/nonewlinex do not apply to a progressbar body.
+      append_to_file progressbar
    fi
    ## }}
 }
@@ -710,12 +711,18 @@ collector() {
 append_to_file() {
    trap "error_handler" ERR
 
+   local mode="${1:-}"
+
    if [ "${onlyecho}" = "1" ]; then
       true "onlyecho"
       return 0
    fi
 
-   if [ -n "${message}" ]; then
+   if [ "${mode}" = "progressbar" ]; then
+      ## Always write the body, even for an empty message (see the --progressbarx
+      ## call site): the daemon renders only when the regular body file exists.
+      printf '%s\n' "${message}" >> "${write_to_file}"
+   elif [ -n "${message}" ]; then
       ## variable $message exists
       if [ "${newlinecli}" = "1" ]; then
          printf '%s\n' "
