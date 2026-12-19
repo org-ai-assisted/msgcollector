@@ -280,10 +280,11 @@ msgdispatcher_handler() {
    fi
    true "msgdispatcher_handler: Done file. Continue processing..."
 
-   ## Remove everything after the identifier.
-   temp_item="${file_name%%_*}"
-   ## Remove "${msgcollector_run_dir}/".
-   msgdispatcher_identifier="${temp_item##*/}"
+   ## Strip the spool dir FIRST, then everything after the identifier: a '_' in the
+   ## runtime dir path (a custom XDG_RUNTIME_DIR, or the mktemp TMPDIR fallback) must
+   ## not truncate the identifier. Matches the progressbar handler's ordering below.
+   temp_item="${file_name##*/}"
+   msgdispatcher_identifier="${temp_item%%_*}"
 
    ## Validate early (before using in file paths). Use conditional to avoid
    ## triggering error_handler in this long-running daemon.
