@@ -4,7 +4,7 @@
 ## Copyright (C) 2014 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 
 """
-This script creates a GUI message dialog using PyQt5. It allows the user to specify
+This script creates a GUI message dialog using PyQt6. It allows the user to specify
 the type of message, title, and content, as well as customize the icon and position of the dialog.
 
 Usage:
@@ -28,8 +28,8 @@ import os
 import sys
 import signal
 import argparse
-from PyQt5.QtGui import QIcon, QPixmap
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6 import QtCore, QtGui, QtWidgets
 from guimessages.check_display import exit_if_no_gui
 
 
@@ -60,7 +60,7 @@ class Ui_Dialog(object):
         self.icon = args.icon
         self.pos = args.position
 
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
         sizePolicy.setHeightForWidth(Dialog.sizePolicy().hasHeightForWidth())
         Dialog.setSizePolicy(sizePolicy)
         Dialog.setWindowIcon(QIcon(self.icon))
@@ -70,40 +70,59 @@ class Ui_Dialog(object):
         self.gridLayout = QtWidgets.QGridLayout(Dialog)
 
         self.Info_Icon = QtWidgets.QLabel(Dialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Preferred)
         sizePolicy.setHeightForWidth(self.Info_Icon.sizePolicy().hasHeightForWidth())
         self.Info_Icon.setSizePolicy(sizePolicy)
 
         image = QtGui.QImage(args.itype)
         self.Info_Icon.setPixmap(QPixmap.fromImage(image))
-        self.Info_Icon.setAlignment(QtCore.Qt.AlignLeading | QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.Info_Icon.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeading
+            | QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
         self.gridLayout.addWidget(self.Info_Icon, 0, 0, 1, 1)
 
         self.Message = SafeTextBrowser(Dialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
         sizePolicy.setHeightForWidth(self.Message.sizePolicy().hasHeightForWidth())
         self.Message.setSizePolicy(sizePolicy)
         self.Message.setMinimumSize(QtCore.QSize(715, 0))
-        self.Message.setFrameShape(QtWidgets.QFrame.StyledPanel)
+        self.Message.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
         palette = QtGui.QPalette()
         brush = QtGui.QBrush(QtGui.QColor(255, 255, 255, 0))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Active, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Active,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         brush = QtGui.QBrush(QtGui.QColor(255, 255, 255, 0))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Inactive, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Inactive,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         brush = QtGui.QBrush(QtGui.QColor(244, 244, 244))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Disabled, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Disabled,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         self.Message.setPalette(palette)
-        self.Message.setTextInteractionFlags(QtCore.Qt.LinksAccessibleByMouse | QtCore.Qt.TextSelectableByMouse)
+        self.Message.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
         self.Message.setOpenExternalLinks(True)
-        self.Message.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.Message.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         self.gridLayout.addWidget(self.Message, 0, 1, 1, 2)
 
         self.buttonBox = QtWidgets.QDialogButtonBox(Dialog)
-        self.buttonBox.setOrientation(QtCore.Qt.Horizontal)
-        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Ok)
+        self.buttonBox.setOrientation(QtCore.Qt.Orientation.Horizontal)
+        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.StandardButton.Ok)
         self.gridLayout.addWidget(self.buttonBox, 1, 1, 1, 1)
 
         self.retranslateUi(Dialog)
@@ -118,7 +137,7 @@ class Ui_Dialog(object):
 
     def setSize(self):
         messageHeight = int(self.Message.document().size().height())
-        maximumHeight = int(QtWidgets.QDesktopWidget().availableGeometry().height() - 25)
+        maximumHeight = int(QtWidgets.QApplication.primaryScreen().availableGeometry().height() - 25)
         if messageHeight <= maximumHeight:
             self.Dialog.resize(830, messageHeight + 55)
             self.center()
@@ -128,13 +147,13 @@ class Ui_Dialog(object):
 
     def center(self):
         frameGm = self.Dialog.frameGeometry()
-        centerPoint = QtWidgets.QDesktopWidget().availableGeometry().center()
+        centerPoint = QtWidgets.QApplication.primaryScreen().availableGeometry().center()
         frameGm.moveCenter(centerPoint)
         self.Dialog.move(frameGm.topLeft())
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt5.")
+    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt6.")
     parser.add_argument('message_type', choices=['info', 'warning', 'error'], help="Type of the message ('info', 'warning', or 'error')")
     parser.add_argument('title', help="The window title")
     parser.add_argument('position', help="The position of the dialog (e.g., '1' for top-left corner)")
@@ -176,7 +195,7 @@ def main():
     timer.start(500)
     timer.timeout.connect(lambda: None)
 
-    app.exec_()
+    app.exec()
 
 
 if __name__ == '__main__':

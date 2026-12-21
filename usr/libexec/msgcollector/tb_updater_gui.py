@@ -4,7 +4,7 @@
 ## Copyright (C) 2014 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 
 """
-This script creates a GUI message dialog using PyQt5, intended to confirm downloads
+This script creates a GUI message dialog using PyQt6, intended to confirm downloads
 and display information about currently installed and available versions.
 
 Usage:
@@ -27,8 +27,8 @@ import os
 import sys
 import signal
 import argparse
-from PyQt5.QtGui import QIcon, QPixmap
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6 import QtCore, QtGui, QtWidgets
 from guimessages.check_display import exit_if_no_gui
 from sanitize_string.sanitize_string_lib import sanitize_string
 
@@ -78,12 +78,24 @@ class GuiMessage(QtWidgets.QDialog):
         # Set a default (transparent) background.
         palette = QtGui.QPalette()
         brush = QtGui.QBrush(QtGui.QColor(255, 255, 255, 0))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Active, QtGui.QPalette.Base, brush)
-        palette.setBrush(QtGui.QPalette.Inactive, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Active,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Inactive,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         brush = QtGui.QBrush(QtGui.QColor(244, 244, 244))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Disabled, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Disabled,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         self.setPalette(palette)
 
         self.setWindowIcon(QIcon("/usr/share/icons/icon-pack-dist/tbupdate.ico"))
@@ -91,11 +103,22 @@ class GuiMessage(QtWidgets.QDialog):
 
         image = QtGui.QImage(itype)
         self.i_label.setPixmap(QPixmap.fromImage(image))
-        self.i_label.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.i_label.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
+        # Qt 6.14 flips the QLabel default AutoText -> PlainText; this label is
+        # fed HTML (<p>, <b>, <code>), so declare RichText explicitly.
+        self.label.setTextFormat(QtCore.Qt.TextFormat.RichText)
         self.label.setText('<p><b>Download confirmation</b></p>\
                             <p>Currently installed version: <code>%s</code></p>' % sanitize_string(self.installed_version))
-        self.label.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
-        self.label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.label.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
+        self.label.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
 
         self.version_group.setTitle('Online detected version:')
         self.version_group.setMinimumSize(QtCore.QSize(0, 20 + (len(versions) * 20) + 10))
@@ -111,26 +134,43 @@ class GuiMessage(QtWidgets.QDialog):
             i += 1
 
         self.text.setMinimumSize(530, 0)
-        self.text.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
-        self.text.setFrameShape(QtWidgets.QFrame.NoFrame)
-        self.text.setTextInteractionFlags(QtCore.Qt.LinksAccessibleByMouse | QtCore.Qt.TextSelectableByMouse)
+        self.text.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
+        self.text.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.text.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
         self.text.setOpenExternalLinks(True)
         self.text.setText(message)
 
         if self.button == 'yesno':
-            self.button_box.setStandardButtons(QtWidgets.QDialogButtonBox.Yes | QtWidgets.QDialogButtonBox.No)
+            self.button_box.setStandardButtons(
+                QtWidgets.QDialogButtonBox.StandardButton.Yes
+                | QtWidgets.QDialogButtonBox.StandardButton.No
+            )
 
-            self.yes_button = self.button_box.button(QtWidgets.QDialogButtonBox.Yes)
+            self.yes_button = self.button_box.button(
+                QtWidgets.QDialogButtonBox.StandardButton.Yes
+            )
             self.yes_button.clicked.connect(self.yes_pressed)
 
-            self.no_button = self.button_box.button(QtWidgets.QDialogButtonBox.No)
+            self.no_button = self.button_box.button(
+                QtWidgets.QDialogButtonBox.StandardButton.No
+            )
             self.no_button.setAutoDefault(True)
             self.no_button.setDefault(True)
             self.no_button.clicked.connect(self.reject)
 
         elif self.button == 'ok':
-            self.button_box.setStandardButtons(QtWidgets.QDialogButtonBox.Ok)
-            self.ok_button = self.button_box.button(QtWidgets.QDialogButtonBox.Ok)
+            self.button_box.setStandardButtons(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+            )
+            self.ok_button = self.button_box.button(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+            )
             self.ok_button.clicked.connect(self.accept)
 
         self.layout.addWidget(self.i_label, 0, 0, 0, 1)
@@ -152,7 +192,7 @@ class GuiMessage(QtWidgets.QDialog):
         window_height = int((self.label.size().height()
                              + self.text.document().size().height()
                              + self.version_group.size().height() + 100))
-        maximum_height = int(QtWidgets.QDesktopWidget().availableGeometry().height() - 100)
+        maximum_height = int(QtWidgets.QApplication.primaryScreen().availableGeometry().height() - 100)
         if window_height <= maximum_height:
             self.resize(800, window_height)
             self.center()
@@ -170,7 +210,7 @@ class GuiMessage(QtWidgets.QDialog):
 
     def center(self):
         frame_geometry = self.frameGeometry()
-        center_point = QtWidgets.QDesktopWidget().availableGeometry().center()
+        center_point = QtWidgets.QApplication.primaryScreen().availableGeometry().center()
         frame_geometry.moveCenter(center_point)
         self.move(frame_geometry.topLeft())
 
@@ -186,7 +226,7 @@ class GuiMessage(QtWidgets.QDialog):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt5.")
+    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt6.")
     parser.add_argument('message_type', choices=['info', 'warning', 'error'], help="Type of the message ('info', 'warning', or 'error')")
     parser.add_argument('title', help="The window title")
     parser.add_argument('installed_version', help="The currently installed version")
@@ -209,7 +249,7 @@ def main():
 
     message = GuiMessage(args)
     message.show()
-    app.exec_()
+    app.exec()
 
 
 if __name__ == '__main__':

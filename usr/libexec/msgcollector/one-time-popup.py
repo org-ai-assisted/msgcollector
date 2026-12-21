@@ -7,7 +7,7 @@
 # pylint: disable=broad-exception-caught,invalid-name
 
 """
-This script creates a one-time popup message dialog using PyQt5. The popup
+This script creates a one-time popup message dialog using PyQt6. The popup
 will not be shown again if the user selects "Do not show this message again."
 
 Usage:
@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import NoReturn
 from types import FrameType
 
-from PyQt5 import QtCore, QtWidgets, QtGui
+from PyQt6 import QtCore, QtWidgets, QtGui
 
 from guimessages.check_display import exit_if_no_gui
 
@@ -65,6 +65,11 @@ class PopupWindow(QtWidgets.QDialog):
         self.core_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 
         self.message_label: QtWidgets.QLabel = QtWidgets.QLabel(message)
+        # Qt 6.14 flips the QLabel default AutoText -> PlainText. The only caller
+        # (wlr_resize_watcher) passes a plain multi-line message using '\n' line
+        # breaks and no markup, so declare PlainText: RichText would collapse the
+        # newlines and mis-render any '<' / '&' in the caller's text.
+        self.message_label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.message_label.setWordWrap(True)
         self.core_layout.addWidget(self.message_label)
 
@@ -176,7 +181,7 @@ def main() -> NoReturn:
     """
 
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Create a one-time popup message dialog using PyQt5."
+        description="Create a one-time popup message dialog using PyQt6."
     )
     parser.add_argument(
         "--passive",
@@ -247,7 +252,7 @@ def main() -> NoReturn:
             status_path, args.title, args.message
         )
         if popup_window is not None:
-            app.exec_()
+            app.exec()
     sys.exit(0)
 
 
