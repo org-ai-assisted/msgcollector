@@ -65,11 +65,13 @@ class PopupWindow(QtWidgets.QDialog):
         self.core_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 
         self.message_label: QtWidgets.QLabel = QtWidgets.QLabel(message)
-        # Qt 6.14 flips the QLabel default AutoText -> PlainText. The only caller
-        # (wlr_resize_watcher) passes a plain multi-line message using '\n' line
-        # breaks and no markup, so declare PlainText: RichText would collapse the
-        # newlines and mis-render any '<' / '&' in the caller's text.
-        self.message_label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        # Qt 6.14 flips the QLabel default AutoText -> PlainText. Callers are
+        # mixed: host-boot-popup and deprecation-popup pass HTML markup, while
+        # wlr_resize_watcher and updatecheck pass plain multi-line '\n' text.
+        # AutoText preserves BOTH: it renders as RichText iff Qt.mightBeRichText()
+        # is true, else PlainText (newlines kept) -- restoring the pre-6.14
+        # default. A hard PlainText would show the HTML callers' raw tags.
+        self.message_label.setTextFormat(QtCore.Qt.TextFormat.AutoText)
         self.message_label.setWordWrap(True)
         self.core_layout.addWidget(self.message_label)
 

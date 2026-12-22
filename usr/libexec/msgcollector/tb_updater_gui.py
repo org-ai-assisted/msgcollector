@@ -187,12 +187,22 @@ class GuiMessage(QtWidgets.QDialog):
         print("65536")
         sys.exit()
 
+    def _available_geometry(self):
+        ## PyQt6 primaryScreen() is Optional[QScreen]: None when no output is
+        ## active (Wayland hotplug, headless compositor, all RandR outputs off).
+        ## Qt5's QDesktopWidget null-checked; mirror that with an empty QRect so
+        ## sizing/centering never dereferences None.
+        screen = QtWidgets.QApplication.primaryScreen()
+        if screen is None:
+            return QtCore.QRect()
+        return screen.availableGeometry()
+
     def setSize(self):
         ## Size is returned
         window_height = int((self.label.size().height()
                              + self.text.document().size().height()
                              + self.version_group.size().height() + 100))
-        maximum_height = int(QtWidgets.QApplication.primaryScreen().availableGeometry().height() - 100)
+        maximum_height = int(self._available_geometry().height() - 100)
         if window_height <= maximum_height:
             self.resize(800, window_height)
             self.center()
@@ -210,7 +220,7 @@ class GuiMessage(QtWidgets.QDialog):
 
     def center(self):
         frame_geometry = self.frameGeometry()
-        center_point = QtWidgets.QApplication.primaryScreen().availableGeometry().center()
+        center_point = self._available_geometry().center()
         frame_geometry.moveCenter(center_point)
         self.move(frame_geometry.topLeft())
 

@@ -135,9 +135,19 @@ class Ui_Dialog(object):
         self.Message.setHtml(self.msg)
         QtCore.QTimer.singleShot(0, self.setSize)
 
+    def _available_geometry(self):
+        ## PyQt6 primaryScreen() is Optional[QScreen]: None when no output is
+        ## active (Wayland hotplug, headless compositor, all RandR outputs off).
+        ## Qt5's QDesktopWidget null-checked; mirror that with an empty QRect so
+        ## sizing/centering never dereferences None.
+        screen = QtWidgets.QApplication.primaryScreen()
+        if screen is None:
+            return QtCore.QRect()
+        return screen.availableGeometry()
+
     def setSize(self):
         messageHeight = int(self.Message.document().size().height())
-        maximumHeight = int(QtWidgets.QApplication.primaryScreen().availableGeometry().height() - 25)
+        maximumHeight = int(self._available_geometry().height() - 25)
         if messageHeight <= maximumHeight:
             self.Dialog.resize(830, messageHeight + 55)
             self.center()
@@ -147,7 +157,7 @@ class Ui_Dialog(object):
 
     def center(self):
         frameGm = self.Dialog.frameGeometry()
-        centerPoint = QtWidgets.QApplication.primaryScreen().availableGeometry().center()
+        centerPoint = self._available_geometry().center()
         frameGm.moveCenter(centerPoint)
         self.Dialog.move(frameGm.topLeft())
 
