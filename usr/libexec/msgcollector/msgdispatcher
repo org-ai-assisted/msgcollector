@@ -281,8 +281,8 @@ msgdispatcher_handler() {
    true "msgdispatcher_handler: Done file. Continue processing..."
 
    ## Strip the spool dir FIRST, then everything after the identifier: a '_' in the
-   ## runtime dir path (a custom XDG_RUNTIME_DIR, or the mktemp TMPDIR fallback) must
-   ## not truncate the identifier. Matches the progressbar handler's ordering below.
+   ## runtime dir path (a custom XDG_RUNTIME_DIR may contain one) must not truncate the
+   ## identifier. Matches the progressbar handler's ordering below.
    temp_item="${file_name##*/}"
    msgdispatcher_identifier="${temp_item%%_*}"
 

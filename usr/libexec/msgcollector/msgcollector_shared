@@ -17,24 +17,22 @@ folder_init() {
    ## var for the user's runtime directory). On a logind session
    ## this is /run/user/$(id -u); in containers / chroots / CI
    ## runners that lack a logind setup, the consumer (e.g. the
-   ## integration-test harness) can export an alternate path so
-   ## every msgcollector subprocess uses the same dir.
-   msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+   ## integration-test harness) exports an alternate path so every
+   ## msgcollector subprocess agrees on one spool.
+   ## No mktemp fallback ON PURPOSE: the collector, dispatcher and
+   ## renderer are separate processes that never pass the dir -- they
+   ## agree ONLY by deriving the SAME path. A fresh per-process
+   ## mktemp dir gave each a DIFFERENT spool, so even a --done was
+   ## never seen by the dispatcher (non-functional). If the runtime
+   ## dir is truly absent, fail loudly below (the consumer must set
+   ## XDG_RUNTIME_DIR) rather than silently diverge.
    ## Threat model C: XDG_RUNTIME_DIR is the caller's OWN principal (msgcollector has no
    ## setuid bit, no systemd PassEnvironment, no sudoers env-keep; it runs as the user or
    ## a --user service, and root-via-sudo resets the env), so a hostile value is
-   ## same-principal -- out of scope. Full O_NOFOLLOW spool hardening (client + daemon)
-   ## is a separate codebase-wide task.
-   if test -d "${msgcollector_run_id_folder}" ; then
-      true "folder_init: INFO: msgcollector_run_id_folder exists."
-      msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
-      if ! test -d "${msgcollector_run_dir}" ; then
-         mkdir --parents -- "${msgcollector_run_dir}"
-      fi
-   else
-      true "folder_init: INFO: msgcollector_run_id_folder does not exist. Falling back to mktemp."
-      msgcollector_run_dir="$(mktemp --directory)"
-   fi
+   ## same-principal -- out of scope.
+   msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+   msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
+   mkdir --parents -- "${msgcollector_run_dir}"
 }
 
 loop_protection() {

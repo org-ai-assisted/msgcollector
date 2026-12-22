@@ -699,10 +699,14 @@ collector() {
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
       ## 'progressbar' mode writes the body UNCONDITIONALLY (even for an empty
-      ## message): the daemon keys bar rendering on a regular body file ("body
-      ## present" == "a bar was requested"); an empty progress message is valid
-      ## (msgprogressbar renders its fallback, text streams in later via
-      ## --progressx). newlinecli/nonewlinex do not apply to a progressbar body.
+      ## message): the daemon dispatches on the _done sentinel (as for EVERY message
+      ## type -- msgdispatcher ignores any event not ending in _done), then
+      ## distinguishes a bar request by the presence of this body file ('[ -f
+      ## ..._progressbarx ]', checked AFTER _done fires). So a --progressbarx open
+      ## request carries --done to dispatch it; body-presence is the discriminator,
+      ## not the trigger. An empty progress message is valid (msgprogressbar renders
+      ## its fallback, text streams in later via --progressx). newlinecli/nonewlinex
+      ## do not apply to a progressbar body.
       append_to_file progressbar
    fi
    ## }}
