@@ -38,7 +38,14 @@ folder_init() {
    msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
    msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
    if test -d "${msgcollector_run_id_folder}" ; then
-      mkdir --parents -- "${msgcollector_run_dir}"
+      ## Plain mkdir (no --parents): the base must already exist, so a base torn down
+      ## (logind at logout) between the test above and here makes mkdir(2) fail ENOENT
+      ## rather than recreating a world-readable base -- the no-base-creation invariant
+      ## holds at the syscall level, not via a TOCTOU-racy test. Guard the create so an
+      ## already-present subdir is not an errexit EEXIST.
+      if ! test -d "${msgcollector_run_dir}" ; then
+         mkdir -- "${msgcollector_run_dir}"
+      fi
    fi
 }
 
