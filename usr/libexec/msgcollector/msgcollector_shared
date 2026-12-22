@@ -21,18 +21,25 @@ folder_init() {
    ## msgcollector subprocess agrees on one spool.
    ## No mktemp fallback ON PURPOSE: the collector, dispatcher and
    ## renderer are separate processes that never pass the dir -- they
-   ## agree ONLY by deriving the SAME path. A fresh per-process
-   ## mktemp dir gave each a DIFFERENT spool, so even a --done was
-   ## never seen by the dispatcher (non-functional). If the runtime
-   ## dir is truly absent, fail loudly below (the consumer must set
-   ## XDG_RUNTIME_DIR) rather than silently diverge.
+   ## agree ONLY by deriving the SAME path. A fresh per-process mktemp
+   ## dir gave each a DIFFERENT spool, so even a --done was never seen
+   ## by the dispatcher (non-functional); it is gone.
+   ## Create our subdir ONLY when the runtime base already exists; never create the base
+   ## itself. The base (/run/user/UID or $XDG_RUNTIME_DIR) is created mode 0700 by the
+   ## system (pam_systemd); creating it here would violate the XDG spec and, for root
+   ## without a logind session, leave a world-readable 0755 /run/user/0 whose spool files
+   ## cross the UID DAC boundary. A spool-LESS caller (--onlyecho, msgdispatcher_run_check)
+   ## never writes here, so a missing base is fine for it; a spool-USING caller then fails
+   ## loudly (fail-closed) on its first write rather than silently diverging.
    ## Threat model C: XDG_RUNTIME_DIR is the caller's OWN principal (msgcollector has no
    ## setuid bit, no systemd PassEnvironment, no sudoers env-keep; it runs as the user or
    ## a --user service, and root-via-sudo resets the env), so a hostile value is
    ## same-principal -- out of scope.
    msgcollector_run_id_folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
    msgcollector_run_dir="${msgcollector_run_id_folder}/msgcollector"
-   mkdir --parents -- "${msgcollector_run_dir}"
+   if test -d "${msgcollector_run_id_folder}" ; then
+      mkdir --parents -- "${msgcollector_run_dir}"
+   fi
 }
 
 loop_protection() {
