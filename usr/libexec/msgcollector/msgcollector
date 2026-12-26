@@ -96,7 +96,7 @@ error_handler() {
 ## exit_code: '${exit_code}'
 ###############################################################################\
 "
-   printf '%s\n' "${msg}" | stcat >&2 || true
+   printf '%s\n' "${msg}" | NO_COLOR=1 stcat >&2 || true
 
    local home_var
    home_var=~/
@@ -664,7 +664,7 @@ collector() {
    ## }}
 
    ## {{ --progressx
-   if [ ! "${progressx}" = "" ]; then
+   if [ ! "${progressx}" = "" ] && [ "${onlyecho}" != "1" ]; then
       if ! msgcollector_check "${progressbaridx}"; then
          die 4 "Variable 'progressbaridx' is empty or invalid."
       fi

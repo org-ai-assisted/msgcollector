@@ -45,8 +45,11 @@ folder_init() {
       ## already-present subdir is not an errexit EEXIST.
       if ! test -d "${msgcollector_run_dir}" ; then
          ## Another process may create it first. '--parents' would hide that,
-         ## but would also create the base.
-         mkdir -- "${msgcollector_run_dir}" || test -d "${msgcollector_run_dir}"
+         ## but would also create the base. The second mkdir reports why the
+         ## first one failed.
+         mkdir -- "${msgcollector_run_dir}" 2>/dev/null \
+            || test -d "${msgcollector_run_dir}" \
+            || mkdir -- "${msgcollector_run_dir}"
       fi
    fi
 }
