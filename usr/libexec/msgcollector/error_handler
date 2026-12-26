@@ -23,11 +23,14 @@ error_handler() {
    bash_command_backup="${BASH_COMMAND}"
    BUG="1"
 
-   local error_cause error_text
+   local error_cause error_text bash_command_shown
    error_text="${1:-}"
    if [ "${error_text}" = "" ]; then
+      ## Must not fail, or the caller's cleanup below would not run.
+      bash_command_shown="$(printf '%s\n' "${bash_command_backup}" | sanitize-string --no-block -- nolimit)" \
+         || bash_command_shown="(not shown, because sanitize-string failed)"
       error_cause="${FUNCNAME[0]} signal ERR detected with BASH_COMMAND:
-$(sanitize-string -- nolimit "${bash_command_backup}")"
+${bash_command_shown}"
    else
       error_cause="${FUNCNAME[0]} called with error_text:
 ${error_text}"
