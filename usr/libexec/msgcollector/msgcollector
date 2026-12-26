@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -e
 
 ## Copyright (C) 2012 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 ## See the file COPYING for copying conditions.
@@ -414,9 +414,10 @@ cli_translate_gui_markup() {
    ## Translate hyperlinks to footnote form.
    text="$(cli_links_to_footnotes "${text}")"
 
-   ## Translate line break taks to real newlines, but beware that these tags
+   ## Translate line break tags to real newlines, but beware that these tags
    ## are often accompanied by real newlines already.
-   text="$(printf '%s' "${text}" | sed -zE -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
+   text="$(printf '%s' "${text}" | sed -zE \
+      -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
    printf '%s' "${text}"
 }
@@ -697,10 +698,16 @@ collector() {
       printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
-      append_to_file
-
-      ## Cannot run from msgdispatcher due to user mismatch permission issues.
-      "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgprogressbar" --identifier "${identifier}" --progressbaridx "${progressbaridx}" --progressbartitlex "${progressbartitlex}" --message "${message}" & disown
+      ## 'progressbar' mode writes the body UNCONDITIONALLY (even for an empty
+      ## message): the daemon dispatches on the _done sentinel (as for EVERY message
+      ## type -- msgdispatcher ignores any event not ending in _done), then
+      ## distinguishes a bar request by the presence of this body file ('[ -f
+      ## ..._progressbarx ]', checked AFTER _done fires). So a --progressbarx open
+      ## request carries --done to dispatch it; body-presence is the discriminator,
+      ## not the trigger. An empty progress message is valid (msgprogressbar renders
+      ## its fallback, text streams in later via --progressx). newlinecli/nonewlinex
+      ## do not apply to a progressbar body.
+      append_to_file progressbar
    fi
    ## }}
 }
@@ -708,12 +715,18 @@ collector() {
 append_to_file() {
    trap "error_handler" ERR
 
+   local mode="${1:-}"
+
    if [ "${onlyecho}" = "1" ]; then
       true "onlyecho"
       return 0
    fi
 
-   if [ -n "${message}" ]; then
+   if [ "${mode}" = "progressbar" ]; then
+      ## Always write the body, even for an empty message (see the --progressbarx
+      ## call site): the daemon renders only when the regular body file exists.
+      printf '%s\n' "${message}" >> "${write_to_file}"
+   elif [ -n "${message}" ]; then
       ## variable $message exists
       if [ "${newlinecli}" = "1" ]; then
          printf '%s\n' "

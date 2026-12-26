@@ -32,18 +32,18 @@ error_handler() {
    fi
 
    local msg="<p>
-<br></br>$0 script bug.
-<br></br>
-<br></br>No panic. Nothing is broken. Just some rare condition has been hit.
-<br></br>Try again later. There is likely a solution for this problem.
-<br></br>Please see News, Blog and User Help Forum.
-<br></br>Please report this bug!
-<br></br>
-<br></br>msgdispatcher_identifier: '<code>${msgdispatcher_identifier:-}</code>'
-<br></br>msgdispatcher_appendix: '<code>${msgdispatcher_appendix:-}</code>'
-<br></br>
-<br></br>error_text: '<code>${error_text}</code>'
-<br></br>last_exit_code: '<code>${last_exit_code}</code>'
+<br>$0 script bug.
+<br>
+<br>No panic. Nothing is broken. Just some rare condition has been hit.
+<br>Try again later. There is likely a solution for this problem.
+<br>Please see News, Blog and User Help Forum.
+<br>Please report this bug!
+<br>
+<br>msgdispatcher_identifier: '<code>${msgdispatcher_identifier:-}</code>'
+<br>msgdispatcher_appendix: '<code>${msgdispatcher_appendix:-}</code>'
+<br>
+<br>error_text: '<code>${error_text}</code>'
+<br>last_exit_code: '<code>${last_exit_code}</code>'
 </p>"
 
    local stripped_msg
@@ -190,7 +190,7 @@ dispatch_cli() {
 
    if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty" ]; then
       local parenttty
-      parenttty="$(cat "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty")" || true
+      parenttty="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_parenttty")" || true
       if [ "${parenttty}" = "/dev/tty1" ]; then
          ## When for example 'systemcheck' was run in 'tty1', then messages were
          ## already echoed by 'msgcollector'. No need to dispatch them again.
@@ -205,7 +205,7 @@ dispatch_cli() {
 dispatch_x_active() {
    local icon
    if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon" ]; then
-      icon="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon")" || true
+      icon="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_icon")" || true
    else
       ## Fallback.
       if [ -f "/usr/share/icons/gnome/24x24/status/info.png" ]; then
@@ -280,10 +280,11 @@ msgdispatcher_handler() {
    fi
    true "msgdispatcher_handler: Done file. Continue processing..."
 
-   ## Remove everything after the identifier.
-   temp_item="${file_name%%_*}"
-   ## Remove "${msgcollector_run_dir}/".
-   msgdispatcher_identifier="${temp_item##*/}"
+   ## Strip the spool dir FIRST, then everything after the identifier: a '_' in the
+   ## runtime dir path (a custom XDG_RUNTIME_DIR may contain one) must not truncate the
+   ## identifier. Matches the progressbar handler's ordering below.
+   temp_item="${file_name##*/}"
+   msgdispatcher_identifier="${temp_item%%_*}"
 
    ## Validate early (before using in file paths). Use conditional to avoid
    ## triggering error_handler in this long-running daemon.
@@ -297,9 +298,9 @@ msgdispatcher_handler() {
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex" ]; then
             true "INFO: messagex file exists."
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex")" || true
-            title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_titlex")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typex")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagex")" || true
+            title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_titlex")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typex")" || true
             dispatch_x_active "${type}" "${msg}"
             msgdispatcher_delete_wrapper "messagex_done"
             msgdispatcher_delete_wrapper "titlex"
@@ -316,9 +317,9 @@ msgdispatcher_handler() {
       fi
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex" ]; then
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex")" || true
-            title="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextitle" 2>/dev/null)" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextype" 2>/dev/null)" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuex")" || true
+            title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextitle" 2>/dev/null)" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_passivepopupqueuextype" 2>/dev/null)" || true
             if [ "${type}" = "" ]; then
                type="info"
             fi
@@ -340,12 +341,35 @@ msgdispatcher_handler() {
          true "----------"
          return 0
       fi
+      msgdispatcher_progressbaridx="${file_name##*/}"
+      msgdispatcher_progressbaridx="${msgdispatcher_progressbaridx%_progressbarx_done}"
+      msgdispatcher_progressbaridx="${msgdispatcher_progressbaridx#*_}"
+      if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx_done" ]; then
+         if ! check_is_alpha_numeric "msgdispatcher_progressbaridx" 2>/dev/null; then
+            true "msgdispatcher_handler: progressbaridx is not alphanumeric, skipping."
+            true "----------"
+            return 0
+         fi
+         if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" ]; then
+            local pb_msg pb_title
+            pb_msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx" 2>/dev/null)" || true
+            pb_title="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbartitlex" 2>/dev/null)" || true
+            setsid "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgprogressbar" --identifier "${msgdispatcher_identifier}" --progressbaridx "${msgdispatcher_progressbaridx}" --progressbartitlex "${pb_title}" --message "${pb_msg}" & disown
+            msgdispatcher_delete_wrapper "progressbarx_done"
+            msgdispatcher_delete_wrapper "progressbarx"
+            msgdispatcher_delete_wrapper "progressbartitlex"
+         else
+            msgdispatcher_delete_wrapper "progressbarx_done"
+         fi
+         true "----------"
+         return 0
+      fi
    elif [ "${cli}" = "1" ]; then
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli" ]; then
             true "INFO: waitmessagecli file exists."
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_waitmessagecli")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
             dispatch_cli "${msg}"
             msgdispatcher_delete_wrapper "waitmessagecli_done"
             msgdispatcher_delete_wrapper "waitmessagecli"
@@ -359,8 +383,8 @@ msgdispatcher_handler() {
       fi
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli_done" ]; then
          if [ -f "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli" ]; then
-            msg="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli")" || true
-            type="$(cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
+            msg="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_messagecli")" || true
+            type="$("${timeout_command[@]}" cat -- "${msgcollector_run_dir}/${msgdispatcher_identifier}_typecli")" || true
             dispatch_cli "${msg}"
             msgdispatcher_delete_wrapper "messagecli_done"
             msgdispatcher_delete_wrapper "messagecli"
@@ -378,17 +402,26 @@ msgdispatcher_handler() {
 }
 
 msgdispatcher_delete_wrapper() {
-   local file_name full_path
+   local file_name full_path is_progress_bar
 
    msgdispatcher_appendix="$1"
 
    check_is_alpha_numeric "msgdispatcher_identifier"
    check_is_alpha_numeric "msgdispatcher_appendix"
+   is_progress_bar='false'
+   if [[ "${msgdispatcher_appendix}" =~ ^progressbar ]]; then
+      is_progress_bar='true'
+      check_is_alpha_numeric "msgdispatcher_progressbaridx"
+   fi
 
-   file_name="${msgdispatcher_identifier}_${msgdispatcher_appendix}"
+   file_name="${msgdispatcher_identifier}"
+   if [ "${is_progress_bar}" = 'true' ]; then
+      file_name+="_${msgdispatcher_progressbaridx}"
+   fi
+   file_name+="_${msgdispatcher_appendix}"
    validate_safe_filename "file_name"
 
-   full_path="${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_appendix}"
+   full_path="${msgcollector_run_dir}/${file_name}"
    check_is_not_empty_and_only_one_line "full_path"
 
    if test -f "${full_path}" ; then
