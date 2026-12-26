@@ -44,7 +44,9 @@ folder_init() {
       ## holds at the syscall level, not via a TOCTOU-racy test. Guard the create so an
       ## already-present subdir is not an errexit EEXIST.
       if ! test -d "${msgcollector_run_dir}" ; then
-         mkdir -- "${msgcollector_run_dir}"
+         ## Another process may create it first. '--parents' would hide that,
+         ## but would also create the base.
+         mkdir -- "${msgcollector_run_dir}" || test -d "${msgcollector_run_dir}"
       fi
    fi
 }

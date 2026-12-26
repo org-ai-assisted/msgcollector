@@ -96,7 +96,7 @@ error_handler() {
 ## exit_code: '${exit_code}'
 ###############################################################################\
 "
-   printf '%s\n' "${msg}" >&2
+   printf '%s\n' "${msg}" | stcat >&2 || true
 
    local home_var
    home_var=~/
@@ -123,7 +123,7 @@ error_handler() {
       exit 1
    fi
 
-   "${timeout_command[@]}" append ~/".msgcollector/msgdispatcher-error.log" "\
+   local log_text="\
 scriptname: ${scriptname}
 identifier: ${identifier}
 my_command_line_parameters: ${my_command_line_parameters}
@@ -132,7 +132,9 @@ ps_p_parentpid: ${ps_p_parentpid}
 my_pstree: ${my_pstree}
 BASH_COMMAND: ${BASH_COMMAND}
 exit_code: ${exit_code}
-" >/dev/null || true
+"
+   log_text="$(printf '%s\n' "${log_text}" | NO_COLOR=1 stcat)" || true
+   "${timeout_command[@]}" append ~/".msgcollector/msgdispatcher-error.log" "${log_text}" >/dev/null || true
 
    true "INFO: end of $0 error_handler, ok."
 
@@ -521,8 +523,10 @@ collector() {
    fi
    ## }}
 
+   ## With --onlyecho no daemon reads the spool, and the spool folder may not exist.
+
    ## {{ --icon
-   if [ ! "${icon}" = "" ]; then
+   if [ ! "${icon}" = "" ] && [ "${onlyecho}" != "1" ]; then
       ## Debugging.
       #ls -la "${msgcollector_run_dir}"
       #test -r "${msgcollector_run_dir}"
@@ -558,7 +562,7 @@ collector() {
    ## }}
 
    ## {{ --titlex
-   if [ -n "${titlex}" ]; then
+   if [ -n "${titlex}" ] && [ "${onlyecho}" != "1" ]; then
       ## variable $titlex exists
       titlex="$(sanitize-string -- nolimit "${titlex}")"
       printf '%s\n' "${titlex}" > "${msgcollector_run_dir}/${identifier}_titlex"
@@ -566,7 +570,7 @@ collector() {
    ## }}
 
    ## {{ --passivepopupqueuextitle
-   if [ -n "${passivepopupqueuextitle}" ]; then
+   if [ -n "${passivepopupqueuextitle}" ] && [ "${onlyecho}" != "1" ]; then
       ## variable $passivepopupqueuextitle exists
       passivepopupqueuextitle="$(sanitize-string -- nolimit "${passivepopupqueuextitle}")"
       printf '%s\n' "${passivepopupqueuextitle}" > "${msgcollector_run_dir}/${identifier}_passivepopupqueuextitle"
@@ -574,7 +578,7 @@ collector() {
    ## }}
 
    ## {{ --progressbartitlex
-   if [ -n "${progressbartitlex}" ]; then
+   if [ -n "${progressbartitlex}" ] && [ "${onlyecho}" != "1" ]; then
       ## variable $progressbartitlex exists
       progressbartitlex="$(sanitize-string -- nolimit "${progressbartitlex}")"
       printf '%s\n' "${progressbartitlex}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbartitlex"
@@ -588,7 +592,7 @@ collector() {
    ## }}
 
    ## {{ --typex
-   if [ "${messagex}" = "1" ]; then
+   if [ "${messagex}" = "1" ] && [ "${onlyecho}" != "1" ]; then
       escalate_type_file "${msgcollector_run_dir}/${identifier}_typex" "${typex}"
    fi
    ## }}
@@ -651,7 +655,7 @@ collector() {
       if [ "${message}" = "" ]; then
          message="message was empty after sanitize-string."
       fi
-      if [ -n "${typex}" ]; then
+      if [ -n "${typex}" ] && [ "${onlyecho}" != "1" ]; then
          escalate_type_file "${msgcollector_run_dir}/${identifier}_passivepopupqueuextype" "${typex}"
       fi
       write_to_file="${msgcollector_run_dir}/${identifier}_passivepopupqueuex"
@@ -679,13 +683,13 @@ collector() {
    ## }}
 
    ## {{ --forceactive
-   if [ "${forceactive}" = "1" ]; then
+   if [ "${forceactive}" = "1" ] && [ "${onlyecho}" != "1" ]; then
       touch -- "${msgcollector_run_dir}/${identifier}_forceactive"
    fi
    ## }}
 
    ## {{ --parenttty
-   if [ -n "${parenttty}" ]; then
+   if [ -n "${parenttty}" ] && [ "${onlyecho}" != "1" ]; then
       printf '%s\n' "${parenttty}" > "${msgcollector_run_dir}/${identifier}_parenttty"
    fi
    ## }}
@@ -695,7 +699,9 @@ collector() {
       if ! msgcollector_check "${progressbaridx}"; then
          die 4 "Variable 'progressbaridx' is empty or invalid."
       fi
-      printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
+      if [ "${onlyecho}" != "1" ]; then
+         printf '%s\n' "${parentpid}" > "${msgcollector_run_dir}/${identifier}_${progressbaridx}_parentpid"
+      fi
       message="$(sanitize-string -- nolimit "${message}")"
       write_to_file="${msgcollector_run_dir}/${identifier}_${progressbaridx}_progressbarx"
       ## 'progressbar' mode writes the body UNCONDITIONALLY (even for an empty
