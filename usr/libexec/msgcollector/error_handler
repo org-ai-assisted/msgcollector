@@ -26,8 +26,9 @@ error_handler() {
    local error_cause error_text bash_command_shown
    error_text="${1:-}"
    if [ "${error_text}" = "" ]; then
-      ## Must not fail, or the caller's cleanup below would not run.
-      bash_command_shown="$(printf '%s\n' "${bash_command_backup}" | sanitize-string --no-block -- nolimit)" \
+      ## Must not fail, or the caller's cleanup below would not run. Shortened,
+      ## because the message is passed on as a command line argument.
+      bash_command_shown="$(printf '%s\n' "${bash_command_backup}" | sanitize-string --no-block -- 8192)" \
          || bash_command_shown="(not shown, because sanitize-string failed)"
       error_cause="${FUNCNAME[0]} signal ERR detected with BASH_COMMAND:
 ${bash_command_shown}"
