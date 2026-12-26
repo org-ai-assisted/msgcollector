@@ -27,7 +27,7 @@ error_handler() {
    error_text="${1:-}"
    if [ "${error_text}" = "" ]; then
       error_cause="${FUNCNAME[0]} signal ERR detected with BASH_COMMAND:
-${bash_command_backup}"
+$(sanitize-string -- nolimit "${bash_command_backup}")"
    else
       error_cause="${FUNCNAME[0]} called with error_text:
 ${error_text}"
