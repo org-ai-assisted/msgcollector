@@ -664,7 +664,7 @@ collector() {
    ## }}
 
    ## {{ --progressx
-   if [ ! "${progressx}" = "" ] && [ "${onlyecho}" != "1" ]; then
+   if [ ! "${progressx}" = "" ]; then
       if ! msgcollector_check "${progressbaridx}"; then
          die 4 "Variable 'progressbaridx' is empty or invalid."
       fi
@@ -673,7 +673,9 @@ collector() {
       #caller="$(ps -p $PPID)" || true
       #printf '%s\n' "msgcollector: progressx: $progressx | caller: $PPID | $caller" >> /home/user/progresslog
 
-      if [ "${verbose}" = "1" ]; then
+      if [ "${onlyecho}" = "1" ]; then
+         true "INFO: --onlyecho, not updating the progress bar."
+      elif [ "${verbose}" = "1" ]; then
          bash -x "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgprogress" --identifier "${identifier}" --progressbaridx "${progressbaridx}" --progress "${progressx}"
       else
          ## & disown to prevent long waiting.
