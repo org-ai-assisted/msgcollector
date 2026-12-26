@@ -30,6 +30,7 @@ import argparse
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6 import QtCore, QtGui, QtWidgets
 from guimessages.check_display import exit_if_no_gui
+from guimessages.safe_text_browser import SafeTextBrowser, available_geometry
 from sanitize_string.sanitize_string_lib import sanitize_string
 
 
@@ -53,7 +54,7 @@ class GuiMessage(QtWidgets.QDialog):
         self.i_label = QtWidgets.QLabel(self)
         self.label = QtWidgets.QLabel(self)
         self.version_group = QtWidgets.QGroupBox(self)
-        self.text = QtWidgets.QTextBrowser(self)
+        self.text = SafeTextBrowser(self)
         self.button_box = QtWidgets.QDialogButtonBox(self)
 
         self.setup_ui()
@@ -179,7 +180,9 @@ class GuiMessage(QtWidgets.QDialog):
         self.layout.addWidget(self.text, 2, 1, 1, 1)
         self.layout.addWidget(self.button_box, 3, 1, 1, 1)
 
-        self.center()
+        geometry = available_geometry()
+        if not geometry.isEmpty():
+            self.center(geometry)
 
         QtCore.QTimer.singleShot(0, self.setSize)
 
@@ -187,41 +190,24 @@ class GuiMessage(QtWidgets.QDialog):
         print("65536")
         sys.exit()
 
-    def _available_geometry(self):
-        ## PyQt6 primaryScreen() is Optional[QScreen]: None when no output is
-        ## active (Wayland hotplug, headless compositor, all RandR outputs off).
-        ## Qt5's QDesktopWidget null-checked; mirror that with an empty QRect so
-        ## sizing/centering never dereferences None.
-        screen = QtWidgets.QApplication.primaryScreen()
-        if screen is None:
-            return QtCore.QRect()
-        return screen.availableGeometry()
-
     def setSize(self):
-        ## Size is returned
-        window_height = int((self.label.size().height()
-                             + self.text.document().size().height()
-                             + self.version_group.size().height() + 100))
-        maximum_height = int(self._available_geometry().height() - 100)
-        if window_height <= maximum_height:
-            self.resize(800, window_height)
-            self.center()
-            if self.button == 'yesno':
-                self.no_button.setFocus()
-            elif self.button == 'ok':
-                self.ok_button.setFocus()
-        else:
-            self.resize(800, maximum_height)
-            self.center()
-            if self.button == 'yesno':
-                self.no_button.setFocus()
-            elif self.button == 'ok':
-                self.ok_button.setFocus()
+        geometry = available_geometry()
+        if not geometry.isEmpty():
+            window_height = int((self.label.size().height()
+                                 + self.text.document().size().height()
+                                 + self.version_group.size().height() + 100))
+            maximum_height = geometry.height() - 100
+            self.resize(800, min(window_height, maximum_height))
+            self.center(geometry)
 
-    def center(self):
+        if self.button == 'yesno':
+            self.no_button.setFocus()
+        elif self.button == 'ok':
+            self.ok_button.setFocus()
+
+    def center(self, geometry):
         frame_geometry = self.frameGeometry()
-        center_point = self._available_geometry().center()
-        frame_geometry.moveCenter(center_point)
+        frame_geometry.moveCenter(geometry.center())
         self.move(frame_geometry.topLeft())
 
     def yes_pressed(self):

@@ -41,6 +41,7 @@ from types import FrameType
 from PyQt6 import QtCore, QtWidgets, QtGui
 
 from guimessages.check_display import exit_if_no_gui
+from guimessages.safe_text_browser import SafeTextBrowser
 
 
 class PopupWindow(QtWidgets.QDialog):
@@ -64,18 +65,20 @@ class PopupWindow(QtWidgets.QDialog):
         super().__init__(parent)
         self.core_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 
-        self.message_label: QtWidgets.QLabel = QtWidgets.QLabel(message)
-        # Qt 6.14 flips the QLabel default AutoText -> PlainText. Callers are
-        # mixed: host-boot-popup and deprecation-popup pass HTML markup, while
-        # wlr_resize_watcher and updatecheck pass plain multi-line '\n' text.
-        # AutoText preserves BOTH: it renders as RichText iff Qt.mightBeRichText()
-        # is true, else PlainText (newlines kept) -- restoring the pre-6.14
-        # default. A hard PlainText would show the HTML callers' raw tags.
-        self.message_label.setTextFormat(QtCore.Qt.TextFormat.AutoText)
-        self.message_label.setWordWrap(True)
-        self.core_layout.addWidget(self.message_label)
-
-        self.core_layout.addStretch()
+        self.message_text: SafeTextBrowser = SafeTextBrowser()
+        self.message_text.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        viewport: QtWidgets.QWidget | None = self.message_text.viewport()
+        assert viewport is not None
+        viewport.setAutoFillBackground(False)
+        self.message_text.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.message_text.setOpenExternalLinks(True)
+        ## Callers pass either HTML or plain text with line breaks; setText()
+        ## detects which.
+        self.message_text.setText(message)
+        self.core_layout.addWidget(self.message_text)
 
         self.check_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox(
             "Do not show this message again."

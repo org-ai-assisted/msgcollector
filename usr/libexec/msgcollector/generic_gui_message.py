@@ -28,21 +28,7 @@ import argparse
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtGui import QIcon, QPixmap
 from guimessages.check_display import exit_if_no_gui
-
-
-class SafeTextBrowser(QtWidgets.QTextBrowser):
-    """
-    Defense-in-depth QTextBrowser that refuses to load ANY resource.
-
-    Messages are rendered via setText()/setHtml() from caller-constructed
-    HTML. Refusing every resource load guarantees a message can never trigger
-    a network or filesystem fetch (e.g. '<img src="http://...">'), even if an
-    unsanitized value reaches the widget. Legitimate messages contain only
-    text and links, never embedded resources.
-    """
-
-    def loadResource(self, resource_type, url):
-        return None
+from guimessages.safe_text_browser import SafeTextBrowser, available_geometry
 
 
 def signal_handler(sig, frame):
@@ -163,36 +149,25 @@ class GuiMessage(QtWidgets.QDialog):
 
         QtCore.QTimer.singleShot(0, self.setSize)
 
-    def _available_geometry(self):
-        ## PyQt6 primaryScreen() is Optional[QScreen]: None when no output is
-        ## active (Wayland hotplug, headless compositor, all RandR outputs off).
-        ## Qt5's QDesktopWidget null-checked; mirror that with an empty QRect so
-        ## sizing/centering never dereferences None.
-        screen = QtWidgets.QApplication.primaryScreen()
-        if screen is None:
-            return QtCore.QRect()
-        return screen.availableGeometry()
-
     def setSize(self):
-        ## Size is returned
-        messageHeight = int(self.text.document().size().height())
-        maximumHeight = int(self._available_geometry().height() - 60)
-        if messageHeight <= maximumHeight:
-            self.resize(620, messageHeight + 60)
-        else:
-            self.resize(620, maximumHeight)
-
-        self.center()
+        geometry = available_geometry()
+        if not geometry.isEmpty():
+            messageHeight = int(self.text.document().size().height())
+            maximumHeight = geometry.height() - 60
+            if messageHeight <= maximumHeight:
+                self.resize(620, messageHeight + 60)
+            else:
+                self.resize(620, maximumHeight)
+            self.center(geometry)
 
         if self.button == 'yesno':
             self.no_button.setFocus()
         elif self.button == 'ok':
             self.ok_button.setFocus()
 
-    def center(self):
+    def center(self, geometry):
         frameGm = self.frameGeometry()
-        centerPoint = self._available_geometry().center()
-        frameGm.moveCenter(centerPoint)
+        frameGm.moveCenter(geometry.center())
         self.move(frameGm.topLeft())
 
     def yes_pressed(self):

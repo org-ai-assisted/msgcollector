@@ -31,21 +31,7 @@ import argparse
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6 import QtCore, QtGui, QtWidgets
 from guimessages.check_display import exit_if_no_gui
-
-
-class SafeTextBrowser(QtWidgets.QTextBrowser):
-    """
-    Defense-in-depth QTextBrowser that refuses to load ANY resource.
-
-    Messages are rendered via setHtml() from caller-constructed HTML. Refusing
-    every resource load guarantees a message can never trigger a network or
-    filesystem fetch (e.g. '<img src="http://...">'), even if an unsanitized
-    value reaches the widget. Legitimate messages contain only text and links,
-    never embedded resources.
-    """
-
-    def loadResource(self, resource_type, url):
-        return None
+from guimessages.safe_text_browser import SafeTextBrowser, available_geometry
 
 
 def signal_handler(sig, frame):
@@ -135,30 +121,21 @@ class Ui_Dialog(object):
         self.Message.setHtml(self.msg)
         QtCore.QTimer.singleShot(0, self.setSize)
 
-    def _available_geometry(self):
-        ## PyQt6 primaryScreen() is Optional[QScreen]: None when no output is
-        ## active (Wayland hotplug, headless compositor, all RandR outputs off).
-        ## Qt5's QDesktopWidget null-checked; mirror that with an empty QRect so
-        ## sizing/centering never dereferences None.
-        screen = QtWidgets.QApplication.primaryScreen()
-        if screen is None:
-            return QtCore.QRect()
-        return screen.availableGeometry()
-
     def setSize(self):
+        geometry = available_geometry()
+        if geometry.isEmpty():
+            return
         messageHeight = int(self.Message.document().size().height())
-        maximumHeight = int(self._available_geometry().height() - 25)
+        maximumHeight = geometry.height() - 25
         if messageHeight <= maximumHeight:
             self.Dialog.resize(830, messageHeight + 55)
-            self.center()
         else:
             self.Dialog.resize(830, maximumHeight)
-            self.center()
+        self.center(geometry)
 
-    def center(self):
+    def center(self, geometry):
         frameGm = self.Dialog.frameGeometry()
-        centerPoint = self._available_geometry().center()
-        frameGm.moveCenter(centerPoint)
+        frameGm.moveCenter(geometry.center())
         self.Dialog.move(frameGm.topLeft())
 
 
