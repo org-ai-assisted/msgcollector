@@ -134,7 +134,8 @@ output_func_core() {
       ## SIGPIPE: the reader of our stdout is gone ('| head', closed terminal).
       ## msgcollector wrote on behalf of the calling script, so that script gets
       ## the signal, as if it had written itself. Not a script bug.
-      kill -s PIPE -- "$$"
+      ## BASHPID: in a subshell only that subshell lost its reader.
+      kill -s PIPE -- "${BASHPID}"
    fi
    return "${output_tool_exit_code}"
 }
