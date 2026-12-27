@@ -697,6 +697,8 @@ collector() {
    ## }}
 
    ## {{ --progressbarx
+   ## '--progressbaridx' names ONE progress bar: callers use a new random uuid for each,
+   ## so files of an earlier or interrupted bar cannot affect a later one.
    if [ "${progressbarx}" = "1" ]; then
       if ! msgcollector_check "${progressbaridx}"; then
          die 4 "Variable 'progressbaridx' is empty or invalid."
