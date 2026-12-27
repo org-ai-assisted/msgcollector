@@ -122,12 +122,21 @@ output_func_cli() {
 ## Sourcing scripts are expected to set IDENTIFIER.
 # shellcheck disable=SC2154
 output_func_core() {
+   local output_tool_exit_code
+   output_tool_exit_code="0"
    if [ "${output_func_verbose:-}" = "true" ]; then
       printf '%s\n' "Running: bash -x ${output_tool} --identifier ${IDENTIFIER} ${1+$@}"
-      bash -x "${output_tool}" --identifier "${IDENTIFIER}" "$@"
+      bash -x "${output_tool}" --identifier "${IDENTIFIER}" "$@" || output_tool_exit_code="$?"
    else
-      "${output_tool}" --identifier "${IDENTIFIER}" "$@"
+      "${output_tool}" --identifier "${IDENTIFIER}" "$@" || output_tool_exit_code="$?"
    fi
+   if [ "${output_tool_exit_code}" = "141" ]; then
+      ## SIGPIPE: the reader of our stdout is gone ('| head', closed terminal).
+      ## msgcollector wrote on behalf of the calling script, so that script gets
+      ## the signal, as if it had written itself. Not a script bug.
+      kill -s PIPE -- "$$"
+   fi
+   return "${output_tool_exit_code}"
 }
 
 output_func() {
