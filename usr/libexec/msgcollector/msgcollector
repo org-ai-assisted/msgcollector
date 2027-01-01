@@ -418,7 +418,9 @@ cli_translate_gui_markup() {
 
    ## Translate line break tags to real newlines, but beware that these tags
    ## are often accompanied by real newlines already.
+   ## A quote block starts and ends a line by itself, also without a line break tag.
    text="$(printf '%s' "${text}" | sed -zE \
+      -e 's#([[:space:]]*<br ?/?>)?[[:space:]]*</?blockquote>[[:space:]]*(<br ?/?>[[:space:]]*)?#<br>#g' \
       -e 's#[[:space:]]*<br ?/?>[[:space:]]*#\n#g')"
 
    printf '%s' "${text}"
