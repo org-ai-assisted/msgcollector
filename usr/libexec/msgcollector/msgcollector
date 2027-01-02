@@ -312,6 +312,10 @@ parse_cmd_options() {
            --progressbaridx)
                require_option_value "--progressbaridx" "$#"
                progressbaridx="${2:-}"
+               ## msgdispatcher splits '<identifier>_<progressbaridx>' at the last '_'.
+               if [[ "${progressbaridx}" = *_* ]]; then
+                  die 4 "Option '--progressbaridx' must not contain '_'."
+               fi
                shift 2
                ;;
            --status)
