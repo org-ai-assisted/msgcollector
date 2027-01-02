@@ -36,7 +36,7 @@ Description: Command Line Interface Messages Toolkit Library
 
 Package: msgcollector-gui
 Architecture: all
-Depends: msgcollector, python3-pyqt5, qtwayland5, yad,
+Depends: msgcollector, python3-pyqt6, qt6-wayland, yad,
  libnotify-bin, lxqt-notificationd, x11-utils,
  gnome-colors-common, ${misc:Depends}
 Provides: ${diverted-files}

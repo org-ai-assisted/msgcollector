@@ -7,7 +7,7 @@
 # pylint: disable=broad-exception-caught,invalid-name
 
 """
-This script creates a one-time popup message dialog using PyQt5. The popup
+This script creates a one-time popup message dialog using PyQt6. The popup
 will not be shown again if the user selects "Do not show this message again."
 
 Usage:
@@ -38,9 +38,10 @@ from pathlib import Path
 from typing import NoReturn
 from types import FrameType
 
-from PyQt5 import QtCore, QtWidgets, QtGui
+from PyQt6 import QtCore, QtWidgets, QtGui
 
 from guimessages.check_display import exit_if_no_gui
+from guimessages.safe_text_browser import SafeTextBrowser
 
 
 class PopupWindow(QtWidgets.QDialog):
@@ -64,11 +65,20 @@ class PopupWindow(QtWidgets.QDialog):
         super().__init__(parent)
         self.core_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
 
-        self.message_label: QtWidgets.QLabel = QtWidgets.QLabel(message)
-        self.message_label.setWordWrap(True)
-        self.core_layout.addWidget(self.message_label)
-
-        self.core_layout.addStretch()
+        self.message_text: SafeTextBrowser = SafeTextBrowser()
+        self.message_text.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        viewport: QtWidgets.QWidget | None = self.message_text.viewport()
+        assert viewport is not None
+        viewport.setAutoFillBackground(False)
+        self.message_text.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.message_text.setOpenExternalLinks(True)
+        ## Callers pass either HTML or plain text with line breaks; setText()
+        ## detects which.
+        self.message_text.setText(message)
+        self.core_layout.addWidget(self.message_text)
 
         self.check_box: QtWidgets.QCheckBox = QtWidgets.QCheckBox(
             "Do not show this message again."
@@ -176,7 +186,7 @@ def main() -> NoReturn:
     """
 
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Create a one-time popup message dialog using PyQt5."
+        description="Create a one-time popup message dialog using PyQt6."
     )
     parser.add_argument(
         "--passive",
@@ -247,7 +257,7 @@ def main() -> NoReturn:
             status_path, args.title, args.message
         )
         if popup_window is not None:
-            app.exec_()
+            app.exec()
     sys.exit(0)
 
 

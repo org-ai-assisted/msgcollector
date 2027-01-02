@@ -4,7 +4,7 @@
 ## Copyright (C) 2014 - 2025 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
 
 """
-This script creates a GUI message dialog using PyQt5.
+This script creates a GUI message dialog using PyQt6.
 
 Usage:
 /usr/libexec/msgcollector/generic_gui_message.py <message_type> <title> <message> <question> <button_type>
@@ -25,24 +25,10 @@ import os
 import sys
 import signal
 import argparse
-from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtGui import QIcon, QPixmap
+from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6.QtGui import QIcon, QPixmap
 from guimessages.check_display import exit_if_no_gui
-
-
-class SafeTextBrowser(QtWidgets.QTextBrowser):
-    """
-    Defense-in-depth QTextBrowser that refuses to load ANY resource.
-
-    Messages are rendered via setText()/setHtml() from caller-constructed
-    HTML. Refusing every resource load guarantees a message can never trigger
-    a network or filesystem fetch (e.g. '<img src="http://...">'), even if an
-    unsanitized value reaches the widget. Legitimate messages contain only
-    text and links, never embedded resources.
-    """
-
-    def loadResource(self, resource_type, url):
-        return None
+from guimessages.safe_text_browser import SafeTextBrowser, available_geometry
 
 
 def signal_handler(sig, frame):
@@ -83,12 +69,24 @@ class GuiMessage(QtWidgets.QDialog):
         # Set a default (transparent) background.
         palette = QtGui.QPalette()
         brush = QtGui.QBrush(QtGui.QColor(255, 255, 255, 0))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Active, QtGui.QPalette.Base, brush)
-        palette.setBrush(QtGui.QPalette.Inactive, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Active,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Inactive,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         brush = QtGui.QBrush(QtGui.QColor(244, 244, 244))
-        brush.setStyle(QtCore.Qt.SolidPattern)
-        palette.setBrush(QtGui.QPalette.Disabled, QtGui.QPalette.Base, brush)
+        brush.setStyle(QtCore.Qt.BrushStyle.SolidPattern)
+        palette.setBrush(
+            QtGui.QPalette.ColorGroup.Disabled,
+            QtGui.QPalette.ColorRole.Base,
+            brush,
+        )
         self.setPalette(palette)
 
         self.setWindowIcon(QIcon("/usr/share/icons/gnome/24x24/status/info.png"))
@@ -98,33 +96,53 @@ class GuiMessage(QtWidgets.QDialog):
         image = QtGui.QImage(icon_path)
         self.label.setPixmap(QPixmap.fromImage(image))
 
-        self.label.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.label.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
         self.gridLayout.addWidget(self.label, 0, 0)
 
         self.text = SafeTextBrowser(self)
         self.text.setMinimumSize(535, 0)
-        self.text.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
-        self.text.setFrameShape(QtWidgets.QFrame.NoFrame)
-        self.text.setTextInteractionFlags(QtCore.Qt.LinksAccessibleByMouse | QtCore.Qt.TextSelectableByMouse)
+        self.text.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignLeft
+            | QtCore.Qt.AlignmentFlag.AlignTop
+        )
+        self.text.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self.text.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | QtCore.Qt.TextInteractionFlag.TextSelectableByMouse
+        )
         self.text.setOpenExternalLinks(True)
         self.text.setText(message)
         self.gridLayout.addWidget(self.text, 0, 1)
 
         self.buttonBox = QtWidgets.QDialogButtonBox(self)
         if self.button == 'yesno':
-            self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Yes | QtWidgets.QDialogButtonBox.No)
+            self.buttonBox.setStandardButtons(
+                QtWidgets.QDialogButtonBox.StandardButton.Yes
+                | QtWidgets.QDialogButtonBox.StandardButton.No
+            )
 
-            self.yes_button = self.buttonBox.button(QtWidgets.QDialogButtonBox.Yes)
+            self.yes_button = self.buttonBox.button(
+                QtWidgets.QDialogButtonBox.StandardButton.Yes
+            )
             self.yes_button.clicked.connect(self.yes_pressed)
 
-            self.no_button = self.buttonBox.button(QtWidgets.QDialogButtonBox.No)
+            self.no_button = self.buttonBox.button(
+                QtWidgets.QDialogButtonBox.StandardButton.No
+            )
             self.no_button.setAutoDefault(True)
             self.no_button.setDefault(True)
             self.no_button.clicked.connect(self.reject)
 
         elif self.button == 'ok':
-            self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Ok)
-            self.ok_button = self.buttonBox.button(QtWidgets.QDialogButtonBox.Ok)
+            self.buttonBox.setStandardButtons(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+            )
+            self.ok_button = self.buttonBox.button(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+            )
             self.ok_button.clicked.connect(self.accept)
 
         self.gridLayout.addWidget(self.buttonBox, 1, 1)
@@ -132,25 +150,24 @@ class GuiMessage(QtWidgets.QDialog):
         QtCore.QTimer.singleShot(0, self.setSize)
 
     def setSize(self):
-        ## Size is returned
-        messageHeight = int(self.text.document().size().height())
-        maximumHeight = int(QtWidgets.QDesktopWidget().availableGeometry().height() - 60)
-        if messageHeight <= maximumHeight:
-            self.resize(620, messageHeight + 60)
-        else:
-            self.resize(620, maximumHeight)
-
-        self.center()
+        geometry = available_geometry()
+        if not geometry.isEmpty():
+            messageHeight = int(self.text.document().size().height())
+            maximumHeight = geometry.height() - 60
+            if messageHeight <= maximumHeight:
+                self.resize(620, messageHeight + 60)
+            else:
+                self.resize(620, maximumHeight)
+            self.center(geometry)
 
         if self.button == 'yesno':
             self.no_button.setFocus()
         elif self.button == 'ok':
             self.ok_button.setFocus()
 
-    def center(self):
+    def center(self, geometry):
         frameGm = self.frameGeometry()
-        centerPoint = QtWidgets.QDesktopWidget().availableGeometry().center()
-        frameGm.moveCenter(centerPoint)
+        frameGm.moveCenter(geometry.center())
         self.move(frameGm.topLeft())
 
     def yes_pressed(self):
@@ -163,7 +180,7 @@ class GuiMessage(QtWidgets.QDialog):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt5.")
+    parser = argparse.ArgumentParser(description="Create a GUI message dialog using PyQt6.")
     parser.add_argument('message_type', choices=['info', 'warning', 'error'], help="Type of the message ('info', 'warning', or 'error')")
     parser.add_argument('title', help="The window title")
     parser.add_argument('message', help="The main message text")
@@ -184,7 +201,7 @@ def main():
 
     message = GuiMessage(args)
     message.show()
-    app.exec_()
+    app.exec()
 
 
 if __name__ == '__main__':

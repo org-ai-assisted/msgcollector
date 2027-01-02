@@ -31,6 +31,10 @@ msgdispatcher_pid_check() {
    fi
 }
 
+## Note: Once msgdispatcher is detected as running, the script that calls this
+## function will assume it will not exit at least until the caller finishes
+## running. This is safe, worst case scenario some communication files will
+## build up in msgdispatcher's communication dir.
 msgdispatcher_run_check() {
    # shellcheck source=./msgcollector_shared
    source "${MSGCOLLECTOR_PATH:-}/usr/libexec/msgcollector/msgcollector_shared"
@@ -53,6 +57,9 @@ msgdispatcher_run_check() {
 }
 
 msgdispatcher_init() {
+   msgdispatcher_running_x="false"
+   msgdispatcher_running_cli="false"
+
    ## Individual arguments passed to a command in Linux have a maximum size of
    ## 128 KiB, even if ARG_MAX is significantly larger. See
    ## https://mina86.com/2021/the-real-arg-max-part-1/
@@ -115,12 +122,22 @@ output_func_cli() {
 ## Sourcing scripts are expected to set IDENTIFIER.
 # shellcheck disable=SC2154
 output_func_core() {
+   local output_tool_exit_code
+   output_tool_exit_code="0"
    if [ "${output_func_verbose:-}" = "true" ]; then
       printf '%s\n' "Running: bash -x ${output_tool} --identifier ${IDENTIFIER} ${1+$@}"
-      bash -x "${output_tool}" --identifier "${IDENTIFIER}" "$@"
+      bash -x "${output_tool}" --identifier "${IDENTIFIER}" "$@" || output_tool_exit_code="$?"
    else
-      "${output_tool}" --identifier "${IDENTIFIER}" "$@"
+      "${output_tool}" --identifier "${IDENTIFIER}" "$@" || output_tool_exit_code="$?"
    fi
+   if [ "${output_tool_exit_code}" = "141" ]; then
+      ## SIGPIPE: the reader of our stdout is gone ('| head', closed terminal).
+      ## msgcollector wrote on behalf of the calling script, so that script gets
+      ## the signal, as if it had written itself. Not a script bug.
+      ## BASHPID: in a subshell only that subshell lost its reader.
+      kill -s PIPE -- "${BASHPID}"
+   fi
+   return "${output_tool_exit_code}"
 }
 
 output_func() {
