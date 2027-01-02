@@ -280,11 +280,16 @@ msgdispatcher_handler() {
    fi
    true "msgdispatcher_handler: Done file. Continue processing..."
 
-   ## Strip the spool dir FIRST, then everything after the identifier: a '_' in the
-   ## runtime dir path (a custom XDG_RUNTIME_DIR may contain one) must not truncate the
-   ## identifier. Matches the progressbar handler's ordering below.
+   ## Names are '<identifier>_<kind>_done' and
+   ## '<identifier>_<progressbaridx>_progressbarx_done'. The runtime dir path and the
+   ## identifier may contain a '_', so split the base name from the end.
    temp_item="${file_name##*/}"
-   msgdispatcher_identifier="${temp_item%%_*}"
+   msgdispatcher_identifier="${temp_item%_*_done}"
+   msgdispatcher_progressbaridx=""
+   if [[ "${temp_item}" == *_progressbarx_done ]]; then
+      msgdispatcher_progressbaridx="${msgdispatcher_identifier##*_}"
+      msgdispatcher_identifier="${msgdispatcher_identifier%_*}"
+   fi
 
    ## Validate early (before using in file paths). Use conditional to avoid
    ## triggering error_handler in this long-running daemon.
@@ -341,9 +346,6 @@ msgdispatcher_handler() {
          true "----------"
          return 0
       fi
-      msgdispatcher_progressbaridx="${file_name##*/}"
-      msgdispatcher_progressbaridx="${msgdispatcher_progressbaridx%_progressbarx_done}"
-      msgdispatcher_progressbaridx="${msgdispatcher_progressbaridx#*_}"
       if [ "${file_name}" = "${msgcollector_run_dir}/${msgdispatcher_identifier}_${msgdispatcher_progressbaridx}_progressbarx_done" ]; then
          if ! check_is_alpha_numeric "msgdispatcher_progressbaridx" 2>/dev/null; then
             true "msgdispatcher_handler: progressbaridx is not alphanumeric, skipping."
